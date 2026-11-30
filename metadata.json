@@ -1,0 +1,6 @@
+{
+  "name": "IT Coin Protocol & Token Launchpad",
+  "description": "The official IT Coin ($IT) DeFi exchange, high-yield staking vaults, autonomous token launchpad, multi-chain bridge, and protocol treasury suite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
