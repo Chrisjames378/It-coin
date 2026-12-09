@@ -33,6 +33,7 @@ import { OnChainStatus } from './components/OnChainStatus';
 import { PermitApprovalCard } from './components/PermitApprovalCard';
 import { RelayerStatusCard } from './components/RelayerStatusCard';
 import { SwapSafetyCard } from './components/SwapSafetyCard';
+import { AIAgentPanel } from './components/AIAgentPanel';
 import { ItTokenState, readItMarket, readItTokenState } from './lib/web3';
 
 export default function App() {
@@ -619,6 +620,7 @@ export default function App() {
         <RelayerStatusCard onNotify={showToast} />
         <PermitApprovalCard walletAddress={walletAddress} onNotify={showToast} />
         <SwapSafetyCard priceUsd={onChainState.priceUsd} liquidityUsd={onChainState.liquidityUsd} pairUrl={onChainState.pairUrl} />
+        <AIAgentPanel state={onChainState} walletAddress={walletAddress} onNotify={showToast} />
         {currentTab === 'exchange' && (
           <TerminalTab
             coins={coins}

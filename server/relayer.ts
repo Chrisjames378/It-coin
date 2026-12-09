@@ -3,6 +3,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import cors from 'cors';
 import Redis from 'ioredis';
 import { z } from 'zod';
+import { GoogleGenAI } from '@google/genai';
 import {
   createPublicClient,
   createWalletClient,
@@ -31,6 +32,7 @@ const chain = defineChain({ id: chainId, name: process.env.IT_CHAIN_NAME || `IT 
 const publicClient = createPublicClient({ chain, transport: http(required('IT_RPC_URL')) });
 const walletClient = createWalletClient({ account: relayer, chain, transport: http(required('IT_RPC_URL')) });
 const redis = new Redis(required('REDIS_URL'), { maxRetriesPerRequest: 2 });
+const ai = process.env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }) : null;
 const app = express();
 const allowedOrigins = (process.env.RELAYER_ALLOWED_ORIGINS || process.env.APP_ORIGIN || 'http://localhost:3000').split(',').map((origin) => origin.trim()).filter(Boolean);
 app.use(cors({ origin: (origin, callback) => {
@@ -55,6 +57,11 @@ const permitSchema = z.object({
   v: z.number().int().min(0).max(255),
   r: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
   s: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
+});
+
+const agentSchema = z.object({
+  agent: z.enum(['market', 'risk', 'launch']),
+  context: z.string().trim().min(1).max(6000),
 });
 
 type PermitInput = z.infer<typeof permitSchema>;
@@ -114,6 +121,28 @@ app.get('/ready', async (_req, res) => {
     return res.json({ ok: true, chainId, relayer: relayer.address, blockNumber: blockNumber.toString() });
   } catch (error) {
     return res.status(503).json({ ok: false, error: error instanceof Error ? error.message : 'Dependencies unavailable.' });
+  }
+});
+
+app.post('/api/ai/agent', redisRateLimit, async (req, res) => {
+  const parsed = agentSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid AI agent request.' });
+  if (!ai) return res.status(503).json({ error: 'AI agents are not configured on this deployment.' });
+  const instructions = {
+    market: 'Act as a neutral crypto market analyst. Summarize observed market data, uncertainty, liquidity concerns, and scenarios. Never give a buy, sell, or price guarantee.',
+    risk: 'Act as a Web3 security and transaction-risk sentinel. Identify contract, network, allowance, slippage, liquidity, phishing, and operational risks. Give a short checklist of mitigations. Never approve a transaction.',
+    launch: 'Act as a crypto product launch and support advisor. Explain configuration, compliance, documentation, monitoring, and user-support next steps. Do not provide legal or financial advice.',
+  } as const;
+  try {
+    const response = await ai.models.generateContent({
+      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+      contents: `${instructions[parsed.data.agent]}\n\nUser-visible context:\n${parsed.data.context}\n\nKeep the answer under 180 words. Use plain text with short paragraphs. State when data is missing.`,
+      config: { temperature: 0.2, maxOutputTokens: 400 },
+    });
+    return res.json({ agent: parsed.data.agent, text: response.text || 'The agent returned no analysis.' });
+  } catch (error) {
+    console.error('AI agent request failed', error);
+    return res.status(502).json({ error: 'AI agent temporarily unavailable.' });
   }
 });
 

@@ -12,6 +12,8 @@ RELAYER_PORT=8787
 RELAYER_RATE_LIMIT=10
 RELAYER_ALLOWED_ORIGINS=https://app.example.com
 APP_ORIGIN=https://app.example.com
+GEMINI_API_KEY=server-only-key
+GEMINI_MODEL=gemini-2.5-flash
 IT_RPC_URL=https://mainnet-rpc.example
 IT_CHAIN_ID=1
 IT_CHAIN_NAME=Ethereum Mainnet
@@ -38,5 +40,7 @@ curl http://localhost:8787/ready
 `/health` verifies Redis and PostgreSQL and returns the configured chain and relayer address. `/ready` also verifies the RPC by reading the latest block and is suitable for a load balancer or container readiness probe. The process closes its HTTP server, Redis connection, and PostgreSQL pool on SIGTERM/SIGINT.
 
 The frontend sends a UUID `requestId` with the signed permit payload to `POST /api/permit/submit`. On retry, reuse the same UUID and read `GET /api/permit/:requestId`; do not create a new request ID for the same user action. Responses include `x-request-id` and `x-relayer-chain-id` headers for support and log correlation.
+
+When `GEMINI_API_KEY` is configured, `POST /api/ai/agent` provides three constrained assistants: `market` for neutral market context, `risk` for transaction and allowance warnings, and `launch` for configuration and support checklists. Requests are limited to a small public context payload and share the Redis rate limit. The key remains server-side; agents cannot sign transactions, move funds, or access wallet keys. If the key is absent, the endpoint returns a clear 503 and the frontend stays usable.
 
 This endpoint submits only `permit()`. A fully gasless swap should use an audited settlement contract that atomically calls `permit()` and the DEX swap, so a permit cannot succeed while the intended swap fails.
