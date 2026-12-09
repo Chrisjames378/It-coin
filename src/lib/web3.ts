@@ -17,6 +17,7 @@ export type ItTokenState = {
 const TOKEN_ADDRESS = (import.meta.env.VITE_IT_TOKEN_ADDRESS as string | undefined)?.trim();
 const RPC_URL = (import.meta.env.VITE_IT_RPC_URL as string | undefined)?.trim();
 const EXPECTED_CHAIN_ID = (import.meta.env.VITE_IT_CHAIN_ID as string | undefined)?.trim() || '0xaa36a7';
+const PUBLIC_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) || (import.meta.env.VITE_RELAYER_URL as string | undefined) || '').replace(/\/$/, '');
 
 const isAddress = (value: string | undefined): value is string => Boolean(value && /^0x[a-fA-F0-9]{40}$/.test(value));
 const padAddress = (address: string) => address.slice(2).toLowerCase().padStart(64, '0');
@@ -51,9 +52,10 @@ export async function readItTokenState(walletAddress?: string): Promise<ItTokenS
 
 export async function readItMarket(): Promise<Pick<ItTokenState, 'priceUsd' | 'change24h' | 'liquidityUsd' | 'pairUrl' | 'source'>> {
   if (!isAddress(TOKEN_ADDRESS)) return {};
-  const response = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${TOKEN_ADDRESS}`);
+  const response = await fetch(PUBLIC_API_URL ? `${PUBLIC_API_URL}/api/market/it` : `https://api.dexscreener.com/latest/dex/tokens/${TOKEN_ADDRESS}`);
   if (!response.ok) throw new Error('DEX market feed unavailable.');
-  const body = await response.json();
+  const payload = await response.json();
+  const body = payload.data ? { pairs: payload.data ? [payload.data] : [] } : payload;
   const pair = (body.pairs || []).filter((item: any) => item.priceUsd).sort((a: any, b: any) => Number(b.liquidity?.usd || 0) - Number(a.liquidity?.usd || 0))[0];
   if (!pair) return { source: 'DEX Screener · no liquid pair found' };
   return { priceUsd: Number(pair.priceUsd), change24h: Number(pair.priceChange?.h24 || 0), liquidityUsd: Number(pair.liquidity?.usd || 0), pairUrl: pair.url, source: `DEX Screener · ${pair.dexId}` };

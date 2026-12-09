@@ -34,7 +34,10 @@ import { PermitApprovalCard } from './components/PermitApprovalCard';
 import { RelayerStatusCard } from './components/RelayerStatusCard';
 import { SwapSafetyCard } from './components/SwapSafetyCard';
 import { AIAgentPanel } from './components/AIAgentPanel';
+import { ApiStatusCard } from './components/ApiStatusCard';
 import { ItTokenState, readItMarket, readItTokenState } from './lib/web3';
+
+const PUBLIC_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) || (import.meta.env.VITE_RELAYER_URL as string | undefined) || '').replace(/\/$/, '');
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<TabType>('exchange');
@@ -157,9 +160,10 @@ export default function App() {
     let cancelled = false;
     const refreshMarkets = async () => {
       try {
-        const response = await fetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana&price_change_percentage=24h&sparkline=true');
+        const response = await fetch(PUBLIC_API_URL ? `${PUBLIC_API_URL}/api/market/coins` : 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana&price_change_percentage=24h&sparkline=true');
         if (!response.ok) throw new Error('Market feed unavailable');
-        const markets = await response.json();
+        const payload = await response.json();
+        const markets = Array.isArray(payload) ? payload : payload.data;
         if (cancelled) return;
         setCoins((previous) => previous.map((coin) => {
           const market = markets.find((item: any) => item.id === coin.coingeckoId);
@@ -614,6 +618,7 @@ export default function App() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <OnChainStatus state={onChainState} walletAddress={walletAddress} />
         <RelayerStatusCard onNotify={showToast} />
+        <ApiStatusCard />
         <PermitApprovalCard walletAddress={walletAddress} onNotify={showToast} />
         <SwapSafetyCard priceUsd={onChainState.priceUsd} liquidityUsd={onChainState.liquidityUsd} pairUrl={onChainState.pairUrl} />
         <AIAgentPanel state={onChainState} walletAddress={walletAddress} onNotify={showToast} />

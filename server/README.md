@@ -58,3 +58,7 @@ curl http://localhost:8787/ready
 `/health` verifies Redis and PostgreSQL. `/ready` also verifies the RPC by reading the latest block and is suitable for a container readiness probe. The process closes its HTTP server, Redis connection, and PostgreSQL pool on SIGTERM/SIGINT.
 
 `POST /api/ai/agent` provides the market, risk, and launch assistants when `GEMINI_API_KEY` is configured. They receive only public market and wallet-state context and cannot sign transactions or access keys. `POST /api/permit/submit` remains approval-only; a fully gasless swap requires the separately documented audited settlement contract.
+
+## Unified API surface
+
+The same service exposes `GET /api/config/public` for non-secret chain and feature configuration, `GET /api/status` for RPC/Redis/PostgreSQL and optional-service readiness, `GET /api/market/coins` for the CoinGecko market feed, and `GET /api/market/it` for the DexScreener IT Coin pair feed. PayPal uses `POST /api/paypal/link`, `POST /api/paypal/webhook`, and `GET /api/paypal/subscription/:subscriptionId`. Treasury operators use the protected `POST /api/treasury/distribute`. Permit and AI routes remain `POST /api/permit/submit`, `GET /api/permit/:requestId`, and `POST /api/ai/agent`. The frontend can point `VITE_API_URL`, `VITE_RELAYER_URL`, `VITE_AI_API_URL`, and `VITE_PAYPAL_API_URL` at this service.

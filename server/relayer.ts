@@ -170,6 +170,46 @@ app.get('/ready', async (_req, res) => {
   }
 });
 
+async function fetchProviderJson(url: string) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json' } });
+  if (!response.ok) throw new Error(`Provider returned ${response.status}.`);
+  return response.json();
+}
+
+app.get('/api/config/public', (_req, res) => res.json({ chainId, tokenAddress, spenderAddress, treasuryAddress: treasuryAccount?.address || null, explorerUrl: process.env.IT_EXPLORER_URL || null, features: { market: true, dex: true, paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAccount), ai: Boolean(ai), permits: true } }));
+
+app.get('/api/market/coins', async (_req, res) => {
+  try {
+    const data = await fetchProviderJson('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana&price_change_percentage=24h&sparkline=true');
+    return res.json({ provider: 'coingecko', updatedAt: Date.now(), data });
+  } catch (error) {
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'Market provider unavailable.' });
+  }
+});
+
+app.get('/api/market/it', async (_req, res) => {
+  try {
+    const body = await fetchProviderJson(`https://api.dexscreener.com/latest/dex/tokens/${tokenAddress}`) as { pairs?: Array<Record<string, any>> };
+    const pair = (body.pairs || []).filter((item) => item.priceUsd).sort((a, b) => Number(b.liquidity?.usd || 0) - Number(a.liquidity?.usd || 0))[0];
+    return res.json({ provider: 'dexscreener', updatedAt: Date.now(), data: pair || null });
+  } catch (error) {
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'DEX provider unavailable.' });
+  }
+});
+
+app.get('/api/status', async (_req, res) => {
+  const [redisResult, databaseResult, rpcResult] = await Promise.allSettled([redis.ping(), pool.query('select 1'), publicClient.getBlockNumber()]);
+  const services = { redis: redisResult.status === 'fulfilled', database: databaseResult.status === 'fulfilled', rpc: rpcResult.status === 'fulfilled', ai: Boolean(ai), paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAccount) };
+  const ok = services.redis && services.database && services.rpc;
+  return res.status(ok ? 200 : 503).json({ ok, chainId, updatedAt: Date.now(), services });
+});
+
+app.get('/api/paypal/subscription/:subscriptionId', async (req, res) => {
+  const result = await pool.query('select subscription_id, plan_id, wallet_address, status, tx_hash, error, created_at, updated_at from paypal_subscriptions where subscription_id = $1', [req.params.subscriptionId]);
+  if (!result.rowCount) return res.status(404).json({ error: 'Subscription not found.' });
+  return res.json(result.rows[0]);
+});
+
 app.post('/api/ai/agent', redisRateLimit, async (req, res) => {
   const parsed = agentSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid AI agent request.' });
