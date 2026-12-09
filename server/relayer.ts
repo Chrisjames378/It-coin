@@ -33,6 +33,9 @@ const publicClient = createPublicClient({ chain, transport: http(required('IT_RP
 const walletClient = createWalletClient({ account: relayer, chain, transport: http(required('IT_RPC_URL')) });
 const redis = new Redis(required('REDIS_URL'), { maxRetriesPerRequest: 2 });
 const ai = process.env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }) : null;
+const treasuryKey = process.env.TREASURY_PRIVATE_KEY as Hex | undefined;
+const treasuryAccount = treasuryKey ? privateKeyToAccount(treasuryKey) : null;
+const treasuryClient = treasuryAccount ? createWalletClient({ account: treasuryAccount, chain, transport: http(required('IT_RPC_URL')) }) : null;
 const app = express();
 const allowedOrigins = (process.env.RELAYER_ALLOWED_ORIGINS || process.env.APP_ORIGIN || 'http://localhost:3000').split(',').map((origin) => origin.trim()).filter(Boolean);
 app.use(cors({ origin: (origin, callback) => {
@@ -63,6 +66,8 @@ const agentSchema = z.object({
   agent: z.enum(['market', 'risk', 'launch']),
   context: z.string().trim().min(1).max(6000),
 });
+const paypalLinkSchema = z.object({ subscriptionId: z.string().min(10).max(120), planId: z.string().min(3).max(120), walletAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/) });
+const treasuryDistributionSchema = z.object({ recipient: z.string().regex(/^0x[a-fA-F0-9]{40}$/), amountBaseUnits: z.string().regex(/^\d+$/).refine((value) => BigInt(value) > 0n) });
 
 type PermitInput = z.infer<typeof permitSchema>;
 
@@ -71,6 +76,47 @@ const permitAbi = [{ type: 'function', name: 'permit', stateMutability: 'nonpaya
   { name: 'deadline', type: 'uint256' }, { name: 'v', type: 'uint8' }, { name: 'r', type: 'bytes32' }, { name: 's', type: 'bytes32' },
 ], outputs: [] }] as const;
 const nonceAbi = [{ type: 'function', name: 'nonces', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
+const erc20TransferAbi = [{ type: 'function', name: 'transfer', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }], outputs: [{ type: 'bool' }] }] as const;
+
+function planBonus(planId: string) {
+  const plans: Record<string, string> = {
+    [process.env.VITE_PAYPAL_PLAN_SEEKER || process.env.PAYPAL_PLAN_SEEKER || '']: process.env.PAYPAL_BONUS_SEEKER || '500',
+    [process.env.VITE_PAYPAL_PLAN_MASTER || process.env.PAYPAL_PLAN_MASTER || '']: process.env.PAYPAL_BONUS_MASTER || '2500',
+    [process.env.VITE_PAYPAL_PLAN_SYNDICATE || process.env.PAYPAL_PLAN_SYNDICATE || '']: process.env.PAYPAL_BONUS_SYNDICATE || '10000',
+  };
+  const bonus = plans[planId];
+  if (!bonus || !/^\d+$/.test(bonus) || !planId) throw new Error('Unknown PayPal plan.');
+  return BigInt(bonus) * 10n ** 18n;
+}
+
+async function transferTreasuryTokens(recipient: Address, amount: bigint) {
+  if (!treasuryClient || !treasuryAccount) throw new Error('Treasury wallet is not configured.');
+  const { request } = await publicClient.simulateContract({ address: tokenAddress, abi: erc20TransferAbi, functionName: 'transfer', account: treasuryAccount, args: [recipient, amount] });
+  return treasuryClient.writeContract(request);
+}
+
+async function paypalAccessToken() {
+  const clientId = process.env.PAYPAL_CLIENT_ID;
+  const secret = process.env.PAYPAL_CLIENT_SECRET;
+  if (!clientId || !secret) throw new Error('PayPal server credentials are not configured.');
+  const base = process.env.PAYPAL_API_BASE || 'https://api-m.paypal.com';
+  const response = await fetch(`${base}/v1/oauth2/token`, { method: 'POST', headers: { authorization: `Basic ${Buffer.from(`${clientId}:${secret}`).toString('base64')}`, 'content-type': 'application/x-www-form-urlencoded' }, body: 'grant_type=client_credentials' });
+  if (!response.ok) throw new Error('PayPal access token request failed.');
+  const body = await response.json() as { access_token?: string };
+  if (!body.access_token) throw new Error('PayPal access token missing.');
+  return body.access_token;
+}
+
+async function verifyPaypalWebhook(req: Request) {
+  const webhookId = process.env.PAYPAL_WEBHOOK_ID;
+  if (!webhookId) throw new Error('PayPal webhook is not configured.');
+  const token = await paypalAccessToken();
+  const base = process.env.PAYPAL_API_BASE || 'https://api-m.paypal.com';
+  const response = await fetch(`${base}/v1/notifications/verify-webhook-signature`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ auth_algo: req.header('paypal-auth-algo'), cert_url: req.header('paypal-cert-url'), transmission_id: req.header('paypal-transmission-id'), transmission_sig: req.header('paypal-transmission-sig'), transmission_time: req.header('paypal-transmission-time'), webhook_id: webhookId, webhook_event: req.body }) });
+  if (!response.ok) throw new Error('PayPal webhook verification request failed.');
+  const body = await response.json() as { verification_status?: string };
+  if (body.verification_status !== 'SUCCESS') throw new Error('PayPal webhook signature was not verified.');
+}
 
 function signatureFromParts(input: PermitInput): Hex {
   const v = input.v < 27 ? input.v + 27 : input.v;
@@ -143,6 +189,57 @@ app.post('/api/ai/agent', redisRateLimit, async (req, res) => {
   } catch (error) {
     console.error('AI agent request failed', error);
     return res.status(502).json({ error: 'AI agent temporarily unavailable.' });
+  }
+});
+
+app.post('/api/paypal/link', redisRateLimit, async (req, res) => {
+  const parsed = paypalLinkSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid PayPal subscription link.' });
+  try {
+    planBonus(parsed.data.planId);
+    const wallet = getAddress(parsed.data.walletAddress).toLowerCase();
+    await pool.query(`insert into paypal_subscriptions (subscription_id, plan_id, wallet_address) values ($1, $2, $3) on conflict (subscription_id) do update set plan_id = excluded.plan_id, wallet_address = excluded.wallet_address, updated_at = now()`, [parsed.data.subscriptionId, parsed.data.planId, wallet]);
+    return res.status(202).json({ status: 'pending_webhook_verification', subscriptionId: parsed.data.subscriptionId });
+  } catch (error) {
+    return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to link PayPal subscription.' });
+  }
+});
+
+app.post('/api/paypal/webhook', async (req, res) => {
+  try {
+    await verifyPaypalWebhook(req);
+    const eventId = typeof req.body?.id === 'string' ? req.body.id : '';
+    const eventType = typeof req.body?.event_type === 'string' ? req.body.event_type : '';
+    const resource = req.body?.resource || {};
+    const subscriptionId = resource.id || resource.billing_agreement_id || resource.billing_agreement || '';
+    if (!eventId || !subscriptionId) return res.status(202).json({ received: true, ignored: true });
+    const link = await pool.query('select subscription_id, plan_id, wallet_address, status from paypal_subscriptions where subscription_id = $1', [subscriptionId]);
+    if (!link.rowCount) return res.status(202).json({ received: true, linked: false });
+    const eventInsert = await pool.query('insert into paypal_webhook_events (event_id, subscription_id, event_type) values ($1, $2, $3) on conflict do nothing returning event_id', [eventId, subscriptionId, eventType]);
+    if (!eventInsert.rowCount) return res.status(200).json({ received: true, duplicate: true });
+    if (!['BILLING.SUBSCRIPTION.ACTIVATED', 'PAYMENT.SALE.COMPLETED'].includes(eventType)) return res.status(200).json({ received: true, ignored: true });
+    const record = link.rows[0];
+    if (record.status === 'fulfilled') return res.status(200).json({ received: true, fulfilled: true });
+    await pool.query('update paypal_subscriptions set status = $2, last_event_id = $3, updated_at = now() where subscription_id = $1', [subscriptionId, 'activated', eventId]);
+    const txHash = await transferTreasuryTokens(getAddress(record.wallet_address), planBonus(record.plan_id));
+    await pool.query('update paypal_subscriptions set status = $2, tx_hash = $3, updated_at = now() where subscription_id = $1', [subscriptionId, 'fulfilled', txHash]);
+    return res.status(200).json({ received: true, fulfilled: true, txHash });
+  } catch (error) {
+    console.error('PayPal webhook failed', error);
+    return res.status(400).json({ error: 'PayPal webhook verification or fulfillment failed.' });
+  }
+});
+
+app.post('/api/treasury/distribute', async (req, res) => {
+  const adminToken = process.env.TREASURY_ADMIN_TOKEN;
+  if (!adminToken || req.header('authorization') !== `Bearer ${adminToken}`) return res.status(401).json({ error: 'Treasury authorization required.' });
+  const parsed = treasuryDistributionSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid treasury distribution.' });
+  try {
+    const txHash = await transferTreasuryTokens(getAddress(parsed.data.recipient), BigInt(parsed.data.amountBaseUnits));
+    return res.status(202).json({ status: 'submitted', txHash });
+  } catch (error) {
+    return res.status(422).json({ error: error instanceof Error ? error.message : 'Treasury transfer failed.' });
   }
 });
 

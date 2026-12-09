@@ -520,14 +520,10 @@ export default function App() {
     showToast(`Minted "${nft.name}" Digital Artifact!`, "success");
   };
 
-  // Called only from PayPal's onApprove callback. In production, mirror this with a server webhook before fulfillment.
-  const handleSubscribePayPal = (plan: SubscriptionPlan) => {
+  // PayPal bonuses are fulfilled by the verified server webhook and treasury transfer, never by client state.
+  const handleSubscribePayPal = (plan: SubscriptionPlan, subscriptionId: string) => {
     setActiveSubscription(plan.name);
-    setPortfolio((prev) => ({
-      ...prev,
-      IT: { amount: (prev.IT?.amount || 0) + plan.bonusIT },
-    }));
-    showToast(`PayPal approved ${plan.name}. ${plan.bonusIT.toLocaleString()} $IT bonus added.`, "success");
+    showToast(`${plan.name} linked (${subscriptionId.slice(0, 10)}…). Your ${plan.bonusIT.toLocaleString()} $IT allocation is pending PayPal webhook verification.`, "info");
   };
 
   const handleDepositPayPalUSD = (amount: number) => {
@@ -700,6 +696,7 @@ export default function App() {
         {currentTab === 'paypal' && (
           <PaypalTab
             activeSubscription={activeSubscription}
+            walletAddress={walletAddress}
             onSubscribe={handleSubscribePayPal}
             onDepositUSD={handleDepositPayPalUSD}
           />

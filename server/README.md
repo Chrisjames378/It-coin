@@ -1,6 +1,6 @@
-# IT Coin permit relayer
+# IT Coin permit, AI, PayPal, and treasury service
 
-This service accepts a browser-signed ERC-2612 permit and submits `permit()` using a server-side relayer account. It includes Redis-backed per-IP/per-owner rate limiting, PostgreSQL request tracking, a unique `(chain, token, owner, nonce)` constraint, EIP-712 signature verification, on-chain nonce checks, contract simulation, transaction receipt tracking, CORS origin protection, request correlation headers, readiness checks, and graceful shutdown handling.
+This service accepts browser-signed ERC-2612 permits, provides constrained AI agents, links PayPal subscriptions to a connected wallet, verifies PayPal webhooks, and transfers IT Coin from a server-controlled treasury wallet after verified payment events. It includes Redis-backed rate limiting, PostgreSQL idempotency records, EIP-712 verification, on-chain nonce checks, simulation, receipt tracking, CORS protection, readiness checks, request correlation headers, and graceful shutdown.
 
 ## Required environment
 
@@ -25,9 +25,27 @@ IT_TOKEN_NAME=IT Coin
 IT_TOKEN_VERSION=1
 IT_PERMIT_SPENDER=0xTrustedSettlementOrSwapContract
 RELAYER_PRIVATE_KEY=0x...
+TREASURY_PRIVATE_KEY=0x...
+TREASURY_ADMIN_TOKEN=long-random-secret
+PAYPAL_CLIENT_ID=server-side-client-id
+PAYPAL_CLIENT_SECRET=server-side-client-secret
+PAYPAL_WEBHOOK_ID=verified-webhook-id
+PAYPAL_API_BASE=https://api-m.paypal.com
+PAYPAL_PLAN_SEEKER=P-live-seeker
+PAYPAL_PLAN_MASTER=P-live-master
+PAYPAL_PLAN_SYNDICATE=P-live-syndicate
+PAYPAL_BONUS_SEEKER=500
+PAYPAL_BONUS_MASTER=2500
+PAYPAL_BONUS_SYNDICATE=10000
 ```
 
-Never place `RELAYER_PRIVATE_KEY` in frontend variables or commit it. Use a KMS, HSM, or managed relayer for production. The relayer wallet must have enough native gas currency to submit permit transactions. Keep `RELAYER_ALLOWED_ORIGINS` limited to exact trusted frontend origins; do not use `*`.
+Never put `RELAYER_PRIVATE_KEY`, `TREASURY_PRIVATE_KEY`, `TREASURY_ADMIN_TOKEN`, or PayPal secrets in `VITE_*` variables or commit them. Use a KMS/HSM, multisig or hardware-backed signer, secret rotation, and a treasury wallet with a deliberately limited hot-wallet balance. The treasury signer must hold IT Coin and native gas currency. Set the PayPal webhook URL to `https://your-service.example.com/api/paypal/webhook` and subscribe to `BILLING.SUBSCRIPTION.ACTIVATED` and `PAYMENT.SALE.COMPLETED`.
+
+## PayPal-to-wallet flow
+
+The browser loads PayPal subscription buttons and, after approval, sends the PayPal subscription ID, selected plan ID, and connected wallet address to `POST /api/paypal/link`. This only creates a pending entitlement. PayPal then calls the verified webhook. The server verifies the PayPal signature with PayPal’s API, checks the subscription link, records the webhook event idempotently, and submits an ERC-20 transfer from `TREASURY_PRIVATE_KEY` to the linked wallet. The browser never credits IT Coin locally. A successful transfer returns a transaction hash through the webhook record and can be reconciled from PostgreSQL and the block explorer.
+
+The protected `POST /api/treasury/distribute` endpoint supports deliberate manual treasury distributions. It requires `Authorization: Bearer $TREASURY_ADMIN_TOKEN` and accepts `{ "recipient": "0x...", "amountBaseUnits": "1000000000000000000" }`. Keep this endpoint behind network controls and approval workflows; do not expose the admin token in the frontend.
 
 ## Run and monitor
 
@@ -37,10 +55,6 @@ curl http://localhost:8787/health
 curl http://localhost:8787/ready
 ```
 
-`/health` verifies Redis and PostgreSQL and returns the configured chain and relayer address. `/ready` also verifies the RPC by reading the latest block and is suitable for a load balancer or container readiness probe. The process closes its HTTP server, Redis connection, and PostgreSQL pool on SIGTERM/SIGINT.
+`/health` verifies Redis and PostgreSQL. `/ready` also verifies the RPC by reading the latest block and is suitable for a container readiness probe. The process closes its HTTP server, Redis connection, and PostgreSQL pool on SIGTERM/SIGINT.
 
-The frontend sends a UUID `requestId` with the signed permit payload to `POST /api/permit/submit`. On retry, reuse the same UUID and read `GET /api/permit/:requestId`; do not create a new request ID for the same user action. Responses include `x-request-id` and `x-relayer-chain-id` headers for support and log correlation.
-
-When `GEMINI_API_KEY` is configured, `POST /api/ai/agent` provides three constrained assistants: `market` for neutral market context, `risk` for transaction and allowance warnings, and `launch` for configuration and support checklists. Requests are limited to a small public context payload and share the Redis rate limit. The key remains server-side; agents cannot sign transactions, move funds, or access wallet keys. If the key is absent, the endpoint returns a clear 503 and the frontend stays usable.
-
-This endpoint submits only `permit()`. A fully gasless swap should use an audited settlement contract that atomically calls `permit()` and the DEX swap, so a permit cannot succeed while the intended swap fails.
+`POST /api/ai/agent` provides the market, risk, and launch assistants when `GEMINI_API_KEY` is configured. They receive only public market and wallet-state context and cannot sign transactions or access keys. `POST /api/permit/submit` remains approval-only; a fully gasless swap requires the separately documented audited settlement contract.

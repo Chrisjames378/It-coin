@@ -4,7 +4,8 @@ import { Check, CircleAlert, CreditCard, ShieldCheck } from 'lucide-react';
 
 interface PaypalTabProps {
   activeSubscription: string | null;
-  onSubscribe: (plan: SubscriptionPlan) => void;
+  walletAddress: string | null;
+  onSubscribe: (plan: SubscriptionPlan, subscriptionId: string) => void;
   onDepositUSD: (amount: number) => void;
 }
 
@@ -22,11 +23,12 @@ const planIds: Record<string, string | undefined> = {
   syndicate: import.meta.env.VITE_PAYPAL_PLAN_SYNDICATE as string | undefined,
 };
 
-export const PaypalTab: React.FC<PaypalTabProps> = ({ activeSubscription, onSubscribe }) => {
+export const PaypalTab: React.FC<PaypalTabProps> = ({ activeSubscription, walletAddress, onSubscribe }) => {
   const paypalClientId = import.meta.env.VITE_PAYPAL_CLIENT_ID as string | undefined;
   const [sdkReady, setSdkReady] = useState(Boolean(window.paypal));
   const [sdkError, setSdkError] = useState<string | null>(null);
   const renderedButtons = useRef<Set<string>>(new Set());
+  const apiUrl = ((import.meta.env.VITE_PAYPAL_API_URL as string | undefined) || (import.meta.env.VITE_RELAYER_URL as string | undefined) || '').replace(/\/$/, '');
 
   useEffect(() => {
     if (!paypalClientId || window.paypal) { setSdkReady(Boolean(window.paypal)); return; }
@@ -49,20 +51,27 @@ export const PaypalTab: React.FC<PaypalTabProps> = ({ activeSubscription, onSubs
       window.paypal.Buttons({
         style: { layout: 'vertical', shape: 'rect', label: 'subscribe', color: plan.popular ? 'gold' : 'black', height: 38 },
         createSubscription: (_data: unknown, actions: any) => actions.subscription.create({ plan_id: planId }),
-        onApprove: (data: { subscriptionID: string }) => {
-          onSubscribe(plan);
-          window.dispatchEvent(new CustomEvent('itcoin:subscription-approved', { detail: { plan: plan.id, subscriptionID: data.subscriptionID } }));
+        onApprove: async (data: { subscriptionID: string }) => {
+          if (!walletAddress) { setSdkError('Connect the wallet that should receive IT Coin before approving PayPal.'); return; }
+          if (!apiUrl) { setSdkError('PayPal fulfillment service is not configured.'); return; }
+          try {
+            const response = await fetch(`${apiUrl}/api/paypal/link`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subscriptionId: data.subscriptionID, planId, walletAddress }) });
+            const body = await response.json() as { error?: string };
+            if (!response.ok) throw new Error(body.error || 'PayPal subscription could not be linked.');
+            onSubscribe(plan, data.subscriptionID);
+            window.dispatchEvent(new CustomEvent('itcoin:subscription-linked', { detail: { plan: plan.id, subscriptionID: data.subscriptionID, walletAddress } }));
+          } catch (error) { setSdkError(error instanceof Error ? error.message : 'PayPal fulfillment service unavailable.'); }
         },
         onError: () => setSdkError('PayPal could not complete this subscription. No plan was activated.'),
       }).render(container);
     });
-  }, [sdkReady, onSubscribe]);
+  }, [apiUrl, sdkReady, onSubscribe, walletAddress]);
 
   return <div className="space-y-6">
-    <section className="hero-panel p-7 md:p-10"><p className="eyebrow text-sky-300">Live billing</p><h2 className="display-title text-4xl md:text-5xl mt-3">Support the protocol. Keep the checkout real.</h2><p className="text-slate-400 mt-4 max-w-2xl">Subscriptions are processed by PayPal. A plan is only marked active after PayPal confirms approval; this app never collects card details.</p></section>
+    <section className="hero-panel p-7 md:p-10"><p className="eyebrow text-sky-300">Live billing</p><h2 className="display-title text-4xl md:text-5xl mt-3">Support the protocol. Keep the checkout real.</h2><p className="text-slate-400 mt-4 max-w-2xl">Subscriptions are processed by PayPal. After approval, a verified PayPal webhook triggers a server-side treasury transfer to the connected wallet; this app never collects card details.</p></section>
     {!paypalClientId && <div className="rounded-2xl border border-amber-400/25 bg-amber-400/10 p-4 flex gap-3 text-sm text-amber-100"><CircleAlert className="w-5 h-5 shrink-0" /><span>PayPal is not configured for this deployment. Add <code>VITE_PAYPAL_CLIENT_ID</code> and the three <code>VITE_PAYPAL_PLAN_*</code> IDs to enable live buttons.</span></div>}
     {sdkError && <div className="rounded-2xl border border-red-400/25 bg-red-400/10 p-4 text-sm text-red-100">{sdkError}</div>}
     <div className="grid grid-cols-1 md:grid-cols-3 gap-5">{plans.map((plan) => { const current = activeSubscription === plan.name; const configured = Boolean(paypalClientId && planIds[plan.id]); return <article key={plan.id} className={`surface-card p-6 flex flex-col ${plan.popular ? 'ring-1 ring-amber-300/50' : ''}`}><div className="flex-1"><div className="flex items-center justify-between gap-2"><h3 className="font-bold text-white">{plan.name}</h3>{plan.popular && <span className="text-[9px] uppercase tracking-wider text-amber-200 bg-amber-300/10 px-2 py-1 rounded-full">Popular</span>}</div><div className="mt-4 text-3xl font-mono font-bold text-sky-300">${plan.price.toFixed(2)}<span className="text-xs font-normal text-slate-500"> / month</span></div><p className="text-xs text-slate-400 mt-2">Includes {plan.bonusIT.toLocaleString()} $IT bonus after approval.</p><ul className="space-y-2 text-xs text-slate-300 mt-5 pt-5 border-t border-white/10">{plan.features.map((feature) => <li key={feature} className="flex gap-2"><Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />{feature}</li>)}</ul></div><div className="mt-6">{current ? <div className="h-[38px] rounded-xl bg-emerald-400/15 text-emerald-300 text-xs font-bold flex items-center justify-center gap-2"><Check className="w-4 h-4" />Active after PayPal approval</div> : configured ? <div id={`paypal-button-${plan.id}`} /> : <div className="h-[38px] rounded-xl bg-white/5 text-slate-500 text-xs font-semibold flex items-center justify-center">Plan ID required</div>}</div></article>; })}</div>
-    <div className="surface-card p-5 flex gap-3 text-xs text-slate-400"><ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" /><span>Use PayPal sandbox plan IDs while testing. Switch to live client credentials and live plan IDs only after your merchant account, refund policy, terms, and webhook handling are ready.</span></div>
+    <div className="surface-card p-5 flex gap-3 text-xs text-slate-400"><ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" /><span>Wallet destination: {walletAddress ? `${walletAddress.slice(0, 8)}…${walletAddress.slice(-6)}` : 'connect a wallet first'}. Use PayPal sandbox plan IDs while testing. IT Coin is not credited from the browser; the server verifies the webhook and treasury balance first.</span></div>
   </div>;
 };
