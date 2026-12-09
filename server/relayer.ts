@@ -39,6 +39,11 @@ app.use(cors({ origin: (origin, callback) => {
 } }));
 app.use(express.json({ limit: '32kb' }));
 app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  res.setHeader('x-relayer-chain-id', String(chainId));
+  res.setHeader('x-content-type-options', 'nosniff');
+  next();
+});
 
 const permitSchema = z.object({
   requestId: z.string().uuid(),
@@ -101,10 +106,22 @@ app.get('/health', async (_req, res) => {
   catch { res.status(503).json({ ok: false }); }
 });
 
+app.get('/ready', async (_req, res) => {
+  try {
+    await redis.ping();
+    await pool.query('select 1');
+    const blockNumber = await publicClient.getBlockNumber();
+    return res.json({ ok: true, chainId, relayer: relayer.address, blockNumber: blockNumber.toString() });
+  } catch (error) {
+    return res.status(503).json({ ok: false, error: error instanceof Error ? error.message : 'Dependencies unavailable.' });
+  }
+});
+
 app.post('/api/permit/submit', redisRateLimit, async (req, res) => {
   const parsed = permitSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid permit payload.', details: parsed.error.flatten() });
   const input = parsed.data;
+  res.setHeader('x-request-id', input.requestId);
   const owner = getAddress(input.owner);
   const now = BigInt(Math.floor(Date.now() / 1000));
   const deadline = BigInt(input.deadline);
@@ -145,4 +162,12 @@ app.get('/api/permit/:requestId', async (req: Request, res: Response) => {
 });
 
 const port = Number(process.env.RELAYER_PORT || 8787);
-ensureSchema().then(() => app.listen(port, () => console.log(`IT Coin relayer listening on :${port}`))).catch((error) => { console.error('relayer startup failed', error); process.exit(1); });
+ensureSchema().then(() => {
+  const server = app.listen(port, () => console.log(`IT Coin relayer listening on :${port}`));
+  const shutdown = async (signal: string) => {
+    console.log(`received ${signal}; shutting down relayer`);
+    server.close(async () => { await redis.quit(); await pool.end(); process.exit(0); });
+  };
+  process.once('SIGTERM', () => void shutdown('SIGTERM'));
+  process.once('SIGINT', () => void shutdown('SIGINT'));
+}).catch((error) => { console.error('relayer startup failed', error); process.exit(1); });

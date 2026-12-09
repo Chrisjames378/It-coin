@@ -31,6 +31,7 @@ import { PortfolioTab } from './components/PortfolioTab';
 import { LaunchHubTab } from './components/LaunchHubTab';
 import { OnChainStatus } from './components/OnChainStatus';
 import { PermitApprovalCard } from './components/PermitApprovalCard';
+import { RelayerStatusCard } from './components/RelayerStatusCard';
 import { ItTokenState, readItMarket, readItTokenState } from './lib/web3';
 
 export default function App() {
@@ -614,6 +615,7 @@ export default function App() {
       {/* Main Viewport Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <OnChainStatus state={onChainState} walletAddress={walletAddress} />
+        <RelayerStatusCard onNotify={showToast} />
         <PermitApprovalCard walletAddress={walletAddress} onNotify={showToast} />
         {currentTab === 'exchange' && (
           <TerminalTab

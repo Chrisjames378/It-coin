@@ -40,7 +40,7 @@ export const PermitApprovalCard: React.FC<PermitApprovalCardProps> = ({ walletAd
     setError(null);
     if (!configured) { setError('Gasless approval is not configured for this deployment.'); return; }
     if (!walletAddress) { setError('Connect an EVM wallet before signing.'); return; }
-    if (!/^\d+$/.test(amount) || Number(amount) <= 0) { setError('Enter a positive whole-token amount.'); return; }
+    if (!/^\d+(\.\d+)?$/.test(amount) || Number(amount) <= 0) { setError('Enter a positive token amount.'); return; }
     setState('signing');
     try {
       const result = await requestGaslessApproval(walletAddress, amount);
@@ -70,7 +70,7 @@ export const PermitApprovalCard: React.FC<PermitApprovalCardProps> = ({ walletAd
 
       <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
         <label className="text-xs text-slate-400">Allowance amount (IT)
-          <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="numeric" className="mt-2 w-full rounded-xl border border-white/10 bg-[#090d11] px-3 py-3 text-sm text-white outline-none focus:border-sky-400/70" disabled={state === 'signing' || state === 'submitted'} />
+          <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" className="mt-2 w-full rounded-xl border border-white/10 bg-[#090d11] px-3 py-3 text-sm text-white outline-none focus:border-sky-400/70" disabled={state === 'signing' || state === 'submitted'} />
         </label>
         <button onClick={submit} disabled={state === 'signing' || state === 'submitted'} className="rounded-xl bg-sky-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-50">{state === 'signing' ? 'Sign in wallet…' : state === 'submitted' ? 'Waiting for chain…' : 'Sign permit'}</button>
       </div>

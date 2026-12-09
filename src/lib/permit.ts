@@ -6,6 +6,12 @@ const tokenVersion = (import.meta.env.VITE_IT_TOKEN_VERSION as string | undefine
 
 const isAddress = (value?: string): value is `0x${string}` => Boolean(value && /^0x[a-fA-F0-9]{40}$/.test(value));
 const padAddress = (value: string) => value.slice(2).toLowerCase().padStart(64, '0');
+const parseUnits = (amount: string, decimals: number) => {
+  if (!/^\d+(\.\d+)?$/.test(amount)) throw new Error('Enter a valid positive token amount.');
+  const [whole, fraction = ''] = amount.split('.');
+  if (fraction.length > decimals) throw new Error(`IT Coin supports up to ${decimals} decimal places.`);
+  return (BigInt(whole) * 10n ** BigInt(decimals) + BigInt((fraction + '0'.repeat(decimals)).slice(0, decimals) || '0')).toString();
+};
 const splitSignature = (signature: string) => ({ r: `0x${signature.slice(2, 66)}`, s: `0x${signature.slice(66, 130)}`, v: parseInt(signature.slice(130, 132), 16) });
 
 export async function requestGaslessApproval(owner: string, amountWholeTokens: string) {
@@ -14,9 +20,11 @@ export async function requestGaslessApproval(owner: string, amountWholeTokens: s
   if (!isAddress(owner)) throw new Error('Connected wallet address is invalid.');
   const chainIdHex = await window.ethereum.request({ method: 'eth_chainId' }) as string;
   const chainId = Number.parseInt(chainIdHex, 16);
+  const configuredChainId = import.meta.env.VITE_IT_CHAIN_ID as string | undefined;
+  if (configuredChainId && chainId !== Number.parseInt(configuredChainId, configuredChainId.startsWith('0x') ? 16 : 10)) throw new Error('Wrong network. Switch to the configured IT Coin network before signing.');
   const decimalsHex = await window.ethereum.request({ method: 'eth_call', params: [{ to: tokenAddress, data: '0x313ce567' }, 'latest'] }) as string;
   const decimals = Number(BigInt(decimalsHex));
-  const value = (BigInt(amountWholeTokens) * 10n ** BigInt(decimals)).toString();
+  const value = parseUnits(amountWholeTokens, decimals);
   const nonceHex = await window.ethereum.request({ method: 'eth_call', params: [{ to: tokenAddress, data: `0x7ecebe00${padAddress(owner)}` }, 'latest'] }) as string;
   const deadline = Math.floor(Date.now() / 1000) + 600;
   const typedData = { domain: { name: tokenName, version: tokenVersion, chainId, verifyingContract: tokenAddress }, types: { Permit: [
