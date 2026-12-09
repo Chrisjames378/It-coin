@@ -35,6 +35,7 @@ import { RelayerStatusCard } from './components/RelayerStatusCard';
 import { SwapSafetyCard } from './components/SwapSafetyCard';
 import { AIAgentPanel } from './components/AIAgentPanel';
 import { ApiStatusCard } from './components/ApiStatusCard';
+import { TreasuryStatusCard } from './components/TreasuryStatusCard';
 import { ItTokenState, readItMarket, readItTokenState } from './lib/web3';
 
 const PUBLIC_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) || (import.meta.env.VITE_RELAYER_URL as string | undefined) || '').replace(/\/$/, '');
@@ -619,6 +620,7 @@ export default function App() {
         <OnChainStatus state={onChainState} walletAddress={walletAddress} />
         <RelayerStatusCard onNotify={showToast} />
         <ApiStatusCard />
+        <TreasuryStatusCard />
         <PermitApprovalCard walletAddress={walletAddress} onNotify={showToast} />
         <SwapSafetyCard priceUsd={onChainState.priceUsd} liquidityUsd={onChainState.liquidityUsd} pairUrl={onChainState.pairUrl} />
         <AIAgentPanel state={onChainState} walletAddress={walletAddress} onNotify={showToast} />

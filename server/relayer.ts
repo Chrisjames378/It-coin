@@ -11,6 +11,7 @@ import {
   http,
   verifyTypedData,
   getAddress,
+  formatUnits,
   type Address,
   type Hex,
 } from 'viem';
@@ -77,6 +78,7 @@ const permitAbi = [{ type: 'function', name: 'permit', stateMutability: 'nonpaya
 ], outputs: [] }] as const;
 const nonceAbi = [{ type: 'function', name: 'nonces', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
 const erc20TransferAbi = [{ type: 'function', name: 'transfer', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }], outputs: [{ type: 'bool' }] }] as const;
+const balanceOfAbi = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
 
 function planBonus(planId: string) {
   const plans: Record<string, string> = {
@@ -202,6 +204,19 @@ app.get('/api/status', async (_req, res) => {
   const services = { redis: redisResult.status === 'fulfilled', database: databaseResult.status === 'fulfilled', rpc: rpcResult.status === 'fulfilled', ai: Boolean(ai), paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAccount) };
   const ok = services.redis && services.database && services.rpc;
   return res.status(ok ? 200 : 503).json({ ok, chainId, updatedAt: Date.now(), services });
+});
+
+app.get('/api/treasury/status', async (_req, res) => {
+  if (!treasuryAccount) return res.status(503).json({ configured: false, error: 'Treasury wallet is not configured.' });
+  try {
+    const [tokenBalance, nativeBalance] = await Promise.all([
+      publicClient.readContract({ address: tokenAddress, abi: balanceOfAbi, functionName: 'balanceOf', args: [treasuryAccount.address] }),
+      publicClient.getBalance({ address: treasuryAccount.address }),
+    ]);
+    return res.json({ configured: true, address: treasuryAccount.address, chainId, tokenAddress, itBalance: formatUnits(tokenBalance, 18), nativeBalance: formatUnits(nativeBalance, 18), updatedAt: Date.now() });
+  } catch (error) {
+    return res.status(502).json({ configured: true, error: error instanceof Error ? error.message : 'Treasury status unavailable.' });
+  }
 });
 
 app.get('/api/paypal/subscription/:subscriptionId', async (req, res) => {

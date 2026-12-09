@@ -1,0 +1,91 @@
+openapi: 3.0.3
+info:
+  title: IT Coin Platform API
+  version: 1.0.0
+  description: Public market, Web3, AI, PayPal, and treasury integration surface. Never expose server secrets.
+servers:
+  - url: https://api.example.com
+paths:
+  /health:
+    get:
+      summary: Basic dependency health
+      responses:
+        '200': { description: Healthy }
+        '503': { description: Dependency failure }
+  /ready:
+    get:
+      summary: RPC readiness probe
+      responses:
+        '200': { description: Ready }
+        '503': { description: Not ready }
+  /api/config/public:
+    get:
+      summary: Non-secret chain and feature configuration
+      responses: { '200': { description: Configuration } }
+  /api/status:
+    get:
+      summary: Service mesh status
+      responses: { '200': { description: Core services healthy }, '503': { description: Degraded } }
+  /api/market/coins:
+    get:
+      summary: CoinGecko market proxy
+      responses: { '200': { description: Market data }, '502': { description: Provider unavailable } }
+  /api/market/it:
+    get:
+      summary: DexScreener IT Coin pair proxy
+      responses: { '200': { description: Pair data }, '502': { description: Provider unavailable } }
+  /api/treasury/status:
+    get:
+      summary: Treasury wallet balances
+      responses: { '200': { description: Treasury balances }, '503': { description: Treasury not configured } }
+  /api/ai/agent:
+    post:
+      summary: Run a constrained AI agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agent, context]
+              properties:
+                agent: { type: string, enum: [market, risk, launch] }
+                context: { type: string, maxLength: 6000 }
+      responses: { '200': { description: Agent response }, '429': { description: Rate limited }, '503': { description: AI not configured } }
+  /api/permit/submit:
+    post:
+      summary: Submit a signed ERC-2612 permit
+      responses: { '202': { description: Submitted }, '400': { description: Invalid payload }, '422': { description: Simulation or signature failure } }
+  /api/paypal/link:
+    post:
+      summary: Link an approved PayPal subscription to a wallet
+      responses: { '202': { description: Pending webhook verification }, '400': { description: Invalid link } }
+  /api/paypal/webhook:
+    post:
+      summary: Verified PayPal webhook receiver
+      responses: { '200': { description: Accepted or fulfilled }, '400': { description: Verification or fulfillment failure } }
+  /api/paypal/subscription/{subscriptionId}:
+    get:
+      summary: Subscription fulfillment status
+      parameters: [{ name: subscriptionId, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Status }, '404': { description: Not found } }
+  /api/treasury/distribute:
+    post:
+      summary: Manually distribute IT Coin from treasury
+      security: [{ TreasuryBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipient, amountBaseUnits]
+              properties:
+                recipient: { type: string, pattern: '^0x[a-fA-F0-9]{40}$' }
+                amountBaseUnits: { type: string, pattern: '^\\d+$' }
+      responses: { '202': { description: Submitted }, '401': { description: Unauthorized }, '422': { description: Transfer failure } }
+components:
+  securitySchemes:
+    TreasuryBearer:
+      type: http
+      scheme: bearer
