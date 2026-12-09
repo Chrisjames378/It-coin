@@ -25,6 +25,10 @@ The permit signature uses the EIP-712 domain `{ name: "IT Coin", version: "1", c
 
 A permit only creates an allowance for the configured spender. It does not buy tokens or perform a swap. Use an audited settlement or swap contract as the spender if you need atomic permit-plus-swap behavior, and never use an arbitrary address.
 
+This repository includes `ITCoinPermitSwapSettlement.sol` as a deliberately narrow V2-style reference implementation. It calls `permit()`, pulls IT, approves the configured router, and calls `swapExactTokensForTokens` in one transaction with a caller-supplied minimum output and deadline. A revert rolls the complete operation back. It is not audited and must not be deployed or funded with real assets until it has been reviewed, tested against the exact router, and configured with the intended token path and recipient policy.
+
+Before enabling it in the frontend, deploy it with the IT token address and the exact trusted router address, verify both contracts, set `VITE_IT_PERMIT_SPENDER` and server `IT_PERMIT_SPENDER` to the settlement address, and use router quotes to calculate `amountOutMin`. Never use the current indicative UI calculator as a substitute for router calldata or an audit.
+
 ## App configuration
 
 Copy the deployed address and network RPC details into the deployment environment:
