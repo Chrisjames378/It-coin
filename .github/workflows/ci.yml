@@ -34,7 +34,15 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
         working-directory: mobile
-      - run: npm exec tsc -- --noEmit
+      - run: npm dedupe
+        working-directory: mobile
+      - run: npm run typecheck
+        working-directory: mobile
+      - run: npx expo-doctor
+        working-directory: mobile
+      - run: npm run audit:critical
+        working-directory: mobile
+      - run: npm run audit:report
         working-directory: mobile
 
   containers:
