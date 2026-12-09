@@ -12,6 +12,8 @@ RELAYER_PORT=8787
 RELAYER_RATE_LIMIT=10
 RELAYER_ALLOWED_ORIGINS=https://app.example.com
 APP_ORIGIN=https://app.example.com
+APP_DOMAIN=app.example.com
+AUTH_SESSION_SECRET=separate-long-random-session-secret
 GEMINI_API_KEY=server-only-key
 GEMINI_MODEL=gemini-2.5-flash
 IT_RPC_URL=https://mainnet-rpc.example
@@ -24,6 +26,8 @@ IT_TOKEN_ADDRESS=0xVerifiedITCoin
 IT_TOKEN_NAME=IT Coin
 IT_TOKEN_VERSION=1
 IT_PERMIT_SPENDER=0xTrustedSettlementOrSwapContract
+DEX_QUOTE_API_URL=https://api.0x.org/swap/allowance-holder/quote
+DEX_QUOTE_API_KEY=server-side-dex-provider-key
 RELAYER_PRIVATE_KEY=0x...
 TREASURY_PRIVATE_KEY=0x...
 TREASURY_ADMIN_TOKEN=long-random-secret
@@ -40,13 +44,19 @@ PAYPAL_BONUS_MASTER=2500
 PAYPAL_BONUS_SYNDICATE=10000
 ```
 
-Never put `RELAYER_PRIVATE_KEY`, `TREASURY_PRIVATE_KEY`, `TREASURY_ADMIN_TOKEN`, or PayPal secrets in `VITE_*` variables or commit them. Use a KMS/HSM, multisig or hardware-backed signer, secret rotation, and a treasury wallet with a deliberately limited hot-wallet balance. The treasury signer must hold IT Coin and native gas currency. Set the PayPal webhook URL to `https://your-service.example.com/api/paypal/webhook` and subscribe to `BILLING.SUBSCRIPTION.ACTIVATED` and `PAYMENT.SALE.COMPLETED`.
+Never put `RELAYER_PRIVATE_KEY`, `TREASURY_PRIVATE_KEY`, `TREASURY_ADMIN_TOKEN`, `AUTH_SESSION_SECRET`, `DEX_QUOTE_API_KEY`, or PayPal secrets in `VITE_*` variables or commit them. Use a KMS/HSM, multisig or hardware-backed signer, secret rotation, and a treasury wallet with a deliberately limited hot-wallet balance. The treasury signer must hold IT Coin and native gas currency. Set the PayPal webhook URL to `https://your-service.example.com/api/paypal/webhook` and subscribe to `BILLING.SUBSCRIPTION.ACTIVATED` and `PAYMENT.SALE.COMPLETED`.
 
 ## PayPal-to-wallet flow
 
 The browser loads PayPal subscription buttons and, after approval, sends the PayPal subscription ID, selected plan ID, and connected wallet address to `POST /api/paypal/link`. This only creates a pending entitlement. PayPal then calls the verified webhook. The server verifies the PayPal signature with PayPal’s API, checks the subscription link, records the webhook event idempotently, and submits an ERC-20 transfer from `TREASURY_PRIVATE_KEY` to the linked wallet. The browser never credits IT Coin locally. A successful transfer returns a transaction hash through the webhook record and can be reconciled from PostgreSQL and the block explorer.
 
 The protected `POST /api/treasury/distribute` endpoint supports deliberate manual treasury distributions. It requires `Authorization: Bearer $TREASURY_ADMIN_TOKEN` and accepts `{ "recipient": "0x...", "amountBaseUnits": "1000000000000000000" }`. Keep this endpoint behind network controls and approval workflows; do not expose the admin token in the frontend.
+
+## Wallet authentication and DEX quotes
+
+Wallet authentication uses a one-time server-issued challenge. Call `GET /api/auth/nonce?address=0x...`, have the wallet sign the returned message, then send it to `POST /api/auth/verify`. The server verifies the signature, consumes the nonce, and returns a seven-day HMAC-signed bearer session. No private key is accepted by the server. `GET /api/auth/me` validates the session against the database.
+
+`GET /api/dex/quote` forwards validated quote parameters to the configured `DEX_QUOTE_API_URL`. It returns quote data only. It never submits a swap or holds user funds. The frontend must show the provider quote, minimum output, gas estimate, recipient, deadline, and slippage before a wallet signs. Configure an audited router and provider before enabling live execution.
 
 ## Run and monitor
 
@@ -69,3 +79,7 @@ Set `AUTOMATION_ADMIN_TOKEN` to enable management. Protect `POST /api/ai/automat
 ## Unified API surface
 
 The same service exposes `GET /api/config/public` for non-secret chain and feature configuration, `GET /api/status` for RPC/Redis/PostgreSQL and optional-service readiness, `GET /api/market/coins`, and `GET /api/market/it`. PayPal uses `POST /api/paypal/link`, `POST /api/paypal/webhook`, and `GET /api/paypal/subscription/:subscriptionId`; the frontend polls the status route until the treasury transaction is fulfilled. Treasury operators use `GET /api/treasury/status` and the protected `POST /api/treasury/distribute`. Permit, AI, and automation routes are documented in `server/openapi.yaml`. The frontend can point `VITE_API_URL`, `VITE_RELAYER_URL`, `VITE_AI_API_URL`, and `VITE_PAYPAL_API_URL` at this service.
+
+## Deployment
+
+`Dockerfile` provides `web` and `relayer` targets. `docker-compose.yml` runs the web container, relayer, PostgreSQL, and Redis with persistent volumes. Set a real `.env` file before running `docker compose up -d`. The GitHub Actions workflow validates TypeScript, builds the PWA, and builds both container targets. The Expo client lives in `mobile/`; see `mobile/README.md` for native build configuration.

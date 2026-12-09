@@ -34,6 +34,40 @@ paths:
     get:
       summary: DexScreener IT Coin pair proxy
       responses: { '200': { description: Pair data }, '502': { description: Provider unavailable } }
+  /api/dex/quote:
+    get:
+      summary: Get a provider-backed DEX quote
+      parameters:
+        - { name: sellToken, in: query, required: true, schema: { type: string } }
+        - { name: buyToken, in: query, required: true, schema: { type: string } }
+        - { name: sellAmountBaseUnits, in: query, required: true, schema: { type: string } }
+        - { name: takerAddress, in: query, required: false, schema: { type: string } }
+      responses: { '200': { description: Quote from configured provider }, '400': { description: Invalid request }, '503': { description: Provider not configured } }
+  /api/auth/nonce:
+    get:
+      summary: Create a one-time wallet sign-in challenge
+      parameters: [{ name: address, in: query, required: true, schema: { type: string } }]
+      responses: { '200': { description: Challenge }, '400': { description: Invalid address } }
+  /api/auth/verify:
+    post:
+      summary: Verify a wallet signature and create a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address, nonce, signature]
+              properties:
+                address: { type: string }
+                nonce: { type: string }
+                signature: { type: string }
+      responses: { '200': { description: Bearer session }, '401': { description: Invalid or expired challenge } }
+  /api/auth/me:
+    get:
+      summary: Read the current wallet session
+      security: [{ WalletBearer: [] }]
+      responses: { '200': { description: Active session }, '401': { description: Unauthorized } }
   /api/treasury/status:
     get:
       summary: Treasury wallet balances
@@ -135,5 +169,8 @@ components:
       type: http
       scheme: bearer
     AutomationBearer:
+      type: http
+      scheme: bearer
+    WalletBearer:
       type: http
       scheme: bearer

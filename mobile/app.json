@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "IT Coin",
+    "slug": "it-coin",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "itcoin",
+    "userInterfaceStyle": "dark",
+    "splash": { "backgroundColor": "#090d11" },
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.itcoin.app" },
+    "android": { "package": "com.itcoin.app" },
+    "plugins": ["expo-linking"],
+    "extra": {
+      "apiUrl": "${EXPO_PUBLIC_API_URL}",
+      "walletConnectProjectId": "${EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID}"
+    }
+  }
+}

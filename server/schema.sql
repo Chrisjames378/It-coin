@@ -68,3 +68,25 @@ create table if not exists ai_automation_runs (
 
 create index if not exists ai_automation_runs_automation_started_idx
   on ai_automation_runs (automation_id, started_at desc);
+
+create table if not exists auth_nonces (
+  nonce text primary key,
+  address text not null,
+  message text not null,
+  expires_at timestamptz not null,
+  consumed_at timestamptz
+);
+
+create index if not exists auth_nonces_address_idx
+  on auth_nonces (address, expires_at desc);
+
+create table if not exists auth_sessions (
+  session_id uuid primary key,
+  address text not null,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  revoked_at timestamptz
+);
+
+create index if not exists auth_sessions_address_idx
+  on auth_sessions (address, expires_at desc);

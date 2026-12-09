@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { WalletProvider } from '../types';
 import { Wallet, X, Check, ExternalLink, ShieldCheck } from 'lucide-react';
 
+const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) || (import.meta.env.VITE_RELAYER_URL as string | undefined) || '').replace(/\/$/, '');
+
 interface WalletModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -12,6 +14,7 @@ interface WalletModalProps {
 export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onConnect, connectedWallet }) => {
   const [address, setAddress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [authStatus, setAuthStatus] = useState<'idle' | 'signing' | 'verified'>('idle');
   const hasInjectedWallet = typeof window !== 'undefined' && Boolean(window.ethereum);
 
   if (!isOpen) return null;
@@ -29,6 +32,18 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
       if (!account) throw new Error('The wallet did not return an account.');
       setAddress(account);
       onConnect('MetaMask', account);
+      if (API_URL) {
+        setAuthStatus('signing');
+        const nonceResponse = await fetch(`${API_URL}/api/auth/nonce?address=${encodeURIComponent(account)}`);
+        const challenge = await nonceResponse.json() as { message?: string; nonce?: string; error?: string };
+        if (!nonceResponse.ok || !challenge.message) throw new Error(challenge.error || 'Unable to create wallet sign-in challenge.');
+        const signature = await window.ethereum.request({ method: 'personal_sign', params: [challenge.message, account] }) as string;
+        const verifyResponse = await fetch(`${API_URL}/api/auth/verify`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: account, nonce: challenge.nonce, signature }) });
+        const verified = await verifyResponse.json() as { token?: string; error?: string };
+        if (!verifyResponse.ok || !verified.token) throw new Error(verified.error || 'Wallet authentication failed.');
+        sessionStorage.setItem('it_coin_session', verified.token);
+        setAuthStatus('verified');
+      }
       if (chainId !== '0x1' && chainId !== '0xaa36a7') {
         setError('Wallet connected. Switch to Ethereum Mainnet or Sepolia before signing a transaction.');
       }
@@ -63,7 +78,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
         {error && <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-200">{error}</div>}
 
         <div className="grid grid-cols-2 gap-3 text-xs">
-          <div className="rounded-xl border border-white/10 bg-[#090d11] p-3"><ShieldCheck className="w-4 h-4 text-emerald-400 mb-2" /><span className="text-slate-300">Self-custody</span><p className="text-slate-500 mt-1">Keys stay in your wallet.</p></div>
+          <div className="rounded-xl border border-white/10 bg-[#090d11] p-3"><ShieldCheck className="w-4 h-4 text-emerald-400 mb-2" /><span className="text-slate-300">{authStatus === 'verified' ? 'Verified session' : authStatus === 'signing' ? 'Sign to verify' : 'Self-custody'}</span><p className="text-slate-500 mt-1">{authStatus === 'verified' ? 'Wallet ownership verified by the server.' : 'Keys stay in your wallet.'}</p></div>
           <div className="rounded-xl border border-white/10 bg-[#090d11] p-3"><ExternalLink className="w-4 h-4 text-sky-400 mb-2" /><span className="text-slate-300">Network-aware</span><p className="text-slate-500 mt-1">Mainnet + Sepolia checks.</p></div>
         </div>
       </div>

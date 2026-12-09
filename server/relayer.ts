@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import cors from 'cors';
 import Redis from 'ioredis';
@@ -11,6 +11,7 @@ import {
   defineChain,
   http,
   verifyTypedData,
+  verifyMessage,
   getAddress,
   formatUnits,
   type Address,
@@ -76,6 +77,9 @@ const automationCreateSchema = z.object({
 });
 const automationPatchSchema = z.object({ enabled: z.boolean() });
 const automationIdSchema = z.string().uuid();
+const walletAddressSchema = z.string().regex(/^0x[a-fA-F0-9]{40}$/);
+const authVerifySchema = z.object({ address: walletAddressSchema, nonce: z.string().min(32).max(128), signature: z.string().regex(/^0x[a-fA-F0-9]{130}$/) });
+const dexQuoteSchema = z.object({ sellToken: walletAddressSchema, buyToken: walletAddressSchema, sellAmountBaseUnits: z.string().regex(/^\d+$/).refine((value) => BigInt(value) > 0n), takerAddress: walletAddressSchema.optional() });
 const paypalLinkSchema = z.object({ subscriptionId: z.string().min(10).max(120), planId: z.string().min(3).max(120), walletAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/) });
 const treasuryDistributionSchema = z.object({ recipient: z.string().regex(/^0x[a-fA-F0-9]{40}$/), amountBaseUnits: z.string().regex(/^\d+$/).refine((value) => BigInt(value) > 0n) });
 
@@ -102,6 +106,27 @@ function requireAutomationAdmin(req: Request, res: Response) {
     return false;
   }
   return true;
+}
+
+function sessionToken(address: Address, expiresAt: number) {
+  const secret = process.env.AUTH_SESSION_SECRET;
+  if (!secret) throw new Error('AUTH_SESSION_SECRET is not configured.');
+  const payload = Buffer.from(JSON.stringify({ sub: address.toLowerCase(), exp: expiresAt })).toString('base64url');
+  const signature = createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+function readSessionToken(value: string | undefined) {
+  const secret = process.env.AUTH_SESSION_SECRET;
+  if (!secret || !value?.startsWith('Bearer ')) return null;
+  const [payload, signature] = value.slice(7).split('.');
+  if (!payload || !signature) return null;
+  const expected = createHmac('sha256', secret).update(payload).digest('base64url');
+  if (signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub?: string; exp?: number };
+    return parsed.sub && parsed.exp && parsed.exp > Math.floor(Date.now() / 1000) ? parsed : null;
+  } catch { return null; }
 }
 
 function planBonus(planId: string) {
@@ -259,7 +284,67 @@ async function processDueAutomations() {
   }
 }
 
-app.get('/api/config/public', (_req, res) => res.json({ chainId, tokenAddress, spenderAddress, treasuryAddress: treasuryAccount?.address || null, explorerUrl: process.env.IT_EXPLORER_URL || null, features: { market: true, dex: true, paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAccount), ai: Boolean(ai), automations: Boolean(process.env.AUTOMATION_ADMIN_TOKEN), permits: true } }));
+app.get('/api/auth/nonce', async (req, res) => {
+  const parsed = walletAddressSchema.safeParse(req.query.address);
+  if (!parsed.success) return res.status(400).json({ error: 'A valid wallet address is required.' });
+  const address = getAddress(parsed.data);
+  const nonce = randomBytes(24).toString('hex');
+  const message = `${process.env.APP_DOMAIN || 'IT Coin'} wants you to sign in with your Ethereum account:\n${address}\n\nSign in to IT Coin.\n\nChain ID: ${chainId}\nNonce: ${nonce}\nIssued At: ${new Date().toISOString()}`;
+  await pool.query('insert into auth_nonces (nonce, address, message, expires_at) values ($1, $2, $3, now() + interval \'10 minutes\')', [nonce, address.toLowerCase(), message]);
+  return res.json({ address, nonce, message, expiresInSeconds: 600 });
+});
+
+app.post('/api/auth/verify', async (req, res) => {
+  const parsed = authVerifySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid wallet authentication payload.' });
+  const address = getAddress(parsed.data.address);
+  const nonceResult = await pool.query('update auth_nonces set consumed_at = now() where nonce = $1 and address = $2 and consumed_at is null and expires_at > now() returning message', [parsed.data.nonce, address.toLowerCase()]);
+  if (!nonceResult.rowCount) return res.status(401).json({ error: 'Nonce is invalid, expired, or already used.' });
+  const valid = await verifyMessage({ address, message: nonceResult.rows[0].message, signature: parsed.data.signature as Hex });
+  if (!valid) return res.status(401).json({ error: 'Wallet signature could not be verified.' });
+  const expiresAt = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
+  const token = sessionToken(address, expiresAt);
+  const sessionId = randomUUID();
+  await pool.query('insert into auth_sessions (session_id, address, expires_at) values ($1, $2, to_timestamp($3))', [sessionId, address.toLowerCase(), expiresAt]);
+  return res.json({ token, tokenType: 'Bearer', address, expiresAt: new Date(expiresAt * 1000).toISOString() });
+});
+
+app.get('/api/auth/me', async (req, res) => {
+  const session = readSessionToken(req.header('authorization'));
+  if (!session) return res.status(401).json({ error: 'Valid wallet session required.' });
+  const address = session.sub;
+  if (!address) return res.status(401).json({ error: 'Wallet session is malformed.' });
+  const result = await pool.query('select address, expires_at from auth_sessions where address = $1 and revoked_at is null and expires_at > now() order by created_at desc limit 1', [address]);
+  if (!result.rowCount) return res.status(401).json({ error: 'Wallet session is no longer active.' });
+  return res.json({ address: getAddress(address), expiresAt: result.rows[0].expires_at });
+});
+
+app.get('/api/config/public', (_req, res) => res.json({ chainId, tokenAddress, spenderAddress, treasuryAddress: treasuryAccount?.address || null, explorerUrl: process.env.IT_EXPLORER_URL || null, features: { market: true, dex: true, dexQuotes: Boolean(process.env.DEX_QUOTE_API_URL), auth: Boolean(process.env.AUTH_SESSION_SECRET), paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAccount), ai: Boolean(ai), automations: Boolean(process.env.AUTOMATION_ADMIN_TOKEN), permits: true } }));
+
+app.get('/api/dex/quote', async (req, res) => {
+  const parsed = dexQuoteSchema.safeParse({
+    sellToken: req.query.sellToken,
+    buyToken: req.query.buyToken,
+    sellAmountBaseUnits: req.query.sellAmountBaseUnits,
+    takerAddress: req.query.takerAddress,
+  });
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid DEX quote request.' });
+  const providerUrl = process.env.DEX_QUOTE_API_URL;
+  if (!providerUrl) return res.status(503).json({ error: 'DEX quote provider is not configured.' });
+  try {
+    const url = new URL(providerUrl);
+    url.searchParams.set('chainId', String(chainId));
+    url.searchParams.set('sellToken', getAddress(parsed.data.sellToken));
+    url.searchParams.set('buyToken', getAddress(parsed.data.buyToken));
+    url.searchParams.set('sellAmount', parsed.data.sellAmountBaseUnits);
+    if (parsed.data.takerAddress) url.searchParams.set('taker', getAddress(parsed.data.takerAddress));
+    const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json', ...(process.env.DEX_QUOTE_API_KEY ? { authorization: `Bearer ${process.env.DEX_QUOTE_API_KEY}` } : {}) } });
+    if (!response.ok) return res.status(502).json({ error: `DEX provider returned ${response.status}.` });
+    return res.json({ provider: url.origin, chainId, updatedAt: Date.now(), quote: await response.json() });
+  } catch (error) {
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'DEX quote provider unavailable.' });
+  }
+});
 
 app.get('/api/market/coins', async (_req, res) => {
   try {
@@ -291,7 +376,7 @@ app.get('/api/treasury/status', async (_req, res) => {
   if (!treasuryAccount) return res.status(503).json({ configured: false, error: 'Treasury wallet is not configured.' });
   try {
     const [tokenBalance, nativeBalance] = await Promise.all([
-      publicClient.readContract({ address: tokenAddress, abi: balanceOfAbi, functionName: 'balanceOf', args: [treasuryAccount.address] }),
+      publicClient.readContract({ address: tokenAddress, abi: balanceOfAbi, functionName: 'balanceOf', args: [treasuryAccount.address], authorizationList: undefined }),
       publicClient.getBalance({ address: treasuryAccount.address }),
     ]);
     return res.json({ configured: true, address: treasuryAccount.address, chainId, tokenAddress, itBalance: formatUnits(tokenBalance, 18), nativeBalance: formatUnits(nativeBalance, 18), updatedAt: Date.now() });
@@ -428,7 +513,7 @@ app.post('/api/permit/submit', redisRateLimit, async (req, res) => {
   if (claim.kind === 'existing') return res.status(409).json({ error: 'Request or permit nonce already submitted.', request: claim.record });
 
   try {
-    const currentNonce = await publicClient.readContract({ address: tokenAddress, abi: nonceAbi, functionName: 'nonces', args: [owner] });
+    const currentNonce = await publicClient.readContract({ address: tokenAddress, abi: nonceAbi, functionName: 'nonces', args: [owner], authorizationList: undefined });
     if (currentNonce !== BigInt(input.nonce)) throw new Error('Permit nonce is stale or already used.');
 
     const domain = { name: process.env.IT_TOKEN_NAME || 'IT Coin', version: process.env.IT_TOKEN_VERSION || '1', chainId, verifyingContract: tokenAddress } as const;
