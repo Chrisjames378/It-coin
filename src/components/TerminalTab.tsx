@@ -29,6 +29,7 @@ interface TerminalTabProps {
   ) => void;
   onOpenFearVoteModal: () => void;
   onSwitchToForge: () => void;
+  onSwitchToOnramp: () => void;
 }
 
 export const TerminalTab: React.FC<TerminalTabProps> = ({
@@ -40,6 +41,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
   onExecuteTrade,
   onOpenFearVoteModal,
   onSwitchToForge,
+  onSwitchToOnramp,
 }) => {
   const [tradeMode, setTradeMode] = useState<'buy' | 'sell'>('buy');
   const [orderType, setOrderType] = useState<'market' | 'limit'>('market');
@@ -472,21 +474,22 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
                 </div>
                 <div className="flex justify-between text-slate-400">
                   <span>Network Gas Fee:</span>
-                  <span className="text-emerald-400">0.001 ETH ($2.10)</span>
+                  <span className="text-slate-400">Quote only · gas appears at signing</span>
                 </div>
               </div>
 
               <button
                 type="submit"
-                className={`w-full py-3 rounded-xl font-bold transition shadow-lg flex items-center justify-center gap-2 text-sm ${
-                  tradeMode === 'buy'
-                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/30'
-                    : 'bg-red-600 hover:bg-red-500 text-white shadow-red-900/30'
-                }`}
+                className="w-full py-3 rounded-xl font-bold transition shadow-lg flex items-center justify-center gap-2 text-sm bg-white/10 hover:bg-white/15 text-white border border-white/10"
               >
                 <ArrowRightLeft className="w-4 h-4" />
-                <span>{tradeMode === 'buy' ? `Execute Buy $${activeCoin.symbol}` : `Execute Sell $${activeCoin.symbol}`}</span>
+                <span>Preview {tradeMode === 'buy' ? 'buy' : 'sell'} order</span>
               </button>
+              {tradeMode === 'buy' && (
+                <button type="button" onClick={onSwitchToOnramp} className="w-full py-2.5 rounded-xl font-semibold text-xs text-emerald-300 border border-emerald-400/25 hover:bg-emerald-400/10 transition">
+                  Need crypto? Open the on-ramp →
+                </button>
+              )}
             </form>
           </div>
         </div>

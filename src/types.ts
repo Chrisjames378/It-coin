@@ -21,6 +21,8 @@ export interface Coin {
   volume: number;
   lore: string;
   isUserDeployed?: boolean;
+  coingeckoId?: string;
+  isLive?: boolean;
   totalTradingFeesGenerated?: number;
 }
 

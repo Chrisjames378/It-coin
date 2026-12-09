@@ -46,50 +46,12 @@ export default function App() {
     autoCreationEnabled: true,
   });
 
-  // Coins State
+  // Market data: IT is the protocol token; the other markets use live CoinGecko quotes.
   const [coins, setCoins] = useState<Coin[]>([
-    {
-      symbol: 'IT',
-      name: 'IT Coin',
-      price: 6.66,
-      change24h: 0.0,
-      high24h: 6.66,
-      low24h: 6.66,
-      mcap: 66600000,
-      holders: 1420,
-      supply: 10000000,
-      history: [6.60, 6.63, 6.65, 6.68, 6.64, 6.67, 6.66],
-      volume: 124500,
-      lore: 'Autonomous Decentralized Fear Protocol',
-    },
-    {
-      symbol: 'GEORGIE',
-      name: 'Georgie Paper Boat',
-      price: 2.15,
-      change24h: 4.2,
-      high24h: 2.30,
-      low24h: 1.95,
-      mcap: 21500000,
-      holders: 890,
-      supply: 10000000,
-      history: [2.00, 2.10, 2.08, 2.15],
-      volume: 48200,
-      lore: 'Floating downstream through storm drains of Derry.',
-    },
-    {
-      symbol: 'BARRENS',
-      name: 'Derry Barrens Token',
-      price: 0.85,
-      change24h: -1.8,
-      high24h: 0.92,
-      low24h: 0.80,
-      mcap: 8500000,
-      holders: 430,
-      supply: 10000000,
-      history: [0.88, 0.87, 0.86, 0.85],
-      volume: 19400,
-      lore: 'Community token backing the Losers Club hideout.',
-    },
+    { symbol: 'IT', name: 'IT Coin', price: 6.66, change24h: 0, high24h: 6.66, low24h: 6.66, mcap: 66600000, holders: 1420, supply: 10000000, history: [6.42, 6.5, 6.58, 6.63, 6.66], volume: 124500, lore: 'Community protocol token. Live contract data is required before mainnet trading.', isLive: false },
+    { symbol: 'BTC', name: 'Bitcoin', price: 0, change24h: 0, high24h: 0, low24h: 0, mcap: 0, holders: 0, supply: 21000000, history: [], volume: 0, lore: 'Bitcoin market reference', coingeckoId: 'bitcoin', isLive: true },
+    { symbol: 'ETH', name: 'Ethereum', price: 0, change24h: 0, high24h: 0, low24h: 0, mcap: 0, holders: 0, supply: 120000000, history: [], volume: 0, lore: 'Ethereum market reference', coingeckoId: 'ethereum', isLive: true },
+    { symbol: 'SOL', name: 'Solana', price: 0, change24h: 0, high24h: 0, low24h: 0, mcap: 0, holders: 0, supply: 600000000, history: [], volume: 0, lore: 'Solana market reference', coingeckoId: 'solana', isLive: true },
   ]);
 
   // Portfolio Holdings
@@ -182,109 +144,29 @@ export default function App() {
     showToast(newState ? "Audio sound effects enabled 🔊" : "Audio sound effects muted 🔇", "info");
   };
 
-  // Real-time Simulation Tick Loop
+  // Live market polling. IT remains clearly marked as an unverified local token until a contract is configured.
   useEffect(() => {
-    let tickCount = 0;
-    let autoTokenTimer = 0;
-
-    const interval = setInterval(() => {
-      tickCount++;
-      autoTokenTimer++;
-
-      // 1. Update coin prices & accumulate small organic ecosystem trading royalties
-      setCoins((prevCoins) =>
-        prevCoins.map((coin) => {
-          const changePct = (Math.random() - 0.49) * 0.04; // Random price shift
-          const newPrice = Math.max(0.0001, coin.price * (1 + changePct));
-          const roundedPrice = parseFloat(newPrice.toFixed(newPrice < 1 ? 4 : 2));
-
-          const newHigh = Math.max(coin.high24h, roundedPrice);
-          const newLow = Math.min(coin.low24h, roundedPrice);
-          const newChange24h = parseFloat((coin.change24h + changePct * 40).toFixed(2));
-
-          const newHistory = [...coin.history, roundedPrice];
-          if (newHistory.length > 20) newHistory.shift();
-
-          return {
-            ...coin,
-            price: roundedPrice,
-            high24h: newHigh,
-            low24h: newLow,
-            change24h: newChange24h,
-            mcap: Math.round(roundedPrice * coin.supply),
-            history: newHistory,
-          };
-        })
-      );
-
-      // Organic trading royalty revenue drip
-      const organicVolumeUSD = Math.random() * 850 + 150;
-      const organicRoyalty = organicVolumeUSD * (treasury.tradingFeePct / 100);
-      setTreasury((prev) => ({
-        ...prev,
-        accumulatedFeesUSD: prev.accumulatedFeesUSD + organicRoyalty,
-      }));
-
-      // 2. Accrue staking rewards
-      setStakingData((prev) => {
-        const newITReward = prev.IT.staked > 0 ? prev.IT.reward + prev.IT.staked * 0.002 : prev.IT.reward;
-        const newUSDReward = prev.USD.staked > 0 ? prev.USD.reward + prev.USD.staked * 0.001 : prev.USD.reward;
-        return {
-          IT: { ...prev.IT, reward: newITReward },
-          USD: { ...prev.USD, reward: newUSDReward },
-        };
-      });
-
-      // 3. Automated Ecosystem Token Launcher Bot (if enabled)
-      if (treasury.autoCreationEnabled && autoTokenTimer >= 15) {
-        autoTokenTimer = 0;
-        const botNames = [
-          { name: 'Floating Pennywise', symbol: 'FLOATER', price: 1.25, lore: 'They all float down here in the ecosystem.' },
-          { name: 'Sewer Grate Dao', symbol: 'SEWER', price: 0.45, lore: 'Decentralized drainage network token.' },
-          { name: 'Lovers Club Meme', symbol: 'LOVERS', price: 3.10, lore: 'Derry community lovers club token.' },
-          { name: 'Wellhouse Token', symbol: 'NEIBOLT', price: 1.80, lore: 'Unlocking 29 Neibolt Street vault liquidity.' },
-        ];
-        const choice = botNames[Math.floor(Math.random() * botNames.length)];
-
-        setCoins((prev) => {
-          if (prev.some((c) => c.symbol === choice.symbol)) return prev;
-          const newBotCoin: Coin = {
-            symbol: choice.symbol,
-            name: choice.name,
-            price: choice.price,
-            change24h: (Math.random() * 10 - 2),
-            high24h: choice.price * 1.2,
-            low24h: choice.price * 0.8,
-            mcap: choice.price * 5000000,
-            holders: Math.floor(Math.random() * 200) + 50,
-            supply: 5000000,
-            history: [choice.price * 0.9, choice.price],
-            volume: 25000,
-            lore: choice.lore,
-          };
-          return [...prev, newBotCoin];
-        });
-
-        // Collect $25 USD Deployment Mint Fee into Ecosystem Treasury
-        setTreasury((prev) => ({
-          ...prev,
-          accumulatedFeesUSD: prev.accumulatedFeesUSD + prev.deploymentFeeUSD,
-          totalCoinsCreated: prev.totalCoinsCreated + 1,
+    let cancelled = false;
+    const refreshMarkets = async () => {
+      try {
+        const response = await fetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana&price_change_percentage=24h&sparkline=true');
+        if (!response.ok) throw new Error('Market feed unavailable');
+        const markets = await response.json();
+        if (cancelled) return;
+        setCoins((previous) => previous.map((coin) => {
+          const market = markets.find((item: any) => item.id === coin.coingeckoId);
+          if (!market) return coin;
+          const history = Array.isArray(market.sparkline_in_7d?.price) ? market.sparkline_in_7d.price.slice(-40) : [market.current_price];
+          return { ...coin, price: market.current_price, change24h: market.price_change_percentage_24h ?? 0, high24h: market.high_24h, low24h: market.low_24h, mcap: market.market_cap, volume: market.total_volume, history };
         }));
-
-        showToast(`🤖 Auto-Ecosystem Bot launched $${choice.symbol}! +$${treasury.deploymentFeeUSD.toFixed(2)} deployment fee collected to Treasury!`, "info");
+      } catch {
+        showToast('Live market feed is temporarily unavailable. Showing the last quote.', 'info');
       }
-
-      // 4. Random Pennywise Jump Scare Event
-      if (tickCount > 50 && Math.random() < 0.08) {
-        setIsJumpScareOpen(true);
-        playJumpScareSound();
-        tickCount = 0;
-      }
-    }, 2500);
-
-    return () => clearInterval(interval);
-  }, [treasury.autoCreationEnabled, treasury.deploymentFeeUSD, treasury.tradingFeePct, showToast]);
+    };
+    refreshMarkets();
+    const interval = window.setInterval(refreshMarkets, 30000);
+    return () => { cancelled = true; window.clearInterval(interval); };
+  }, [showToast]);
 
   // Autosave to localStorage
   useEffect(() => {
@@ -318,6 +200,11 @@ export default function App() {
     if (orderType === 'limit') {
       const priceToUse = limitPrice || coin.price;
       showToast(`Limit order queued at $${priceToUse.toFixed(2)} for ${amount} ${mode === 'buy' ? 'USD' : coin.symbol}. Pending market trigger.`, "success");
+      return;
+    }
+
+    if (coin.isLive || coin.symbol === 'IT') {
+      showToast('Trade preview only: connect a deployed contract and swap router before enabling live execution.', 'info');
       return;
     }
 
@@ -582,19 +469,14 @@ export default function App() {
     showToast(`Minted "${nft.name}" Digital Artifact!`, "success");
   };
 
-  // PayPal Subscribe & Deposit
+  // Called only from PayPal's onApprove callback. In production, mirror this with a server webhook before fulfillment.
   const handleSubscribePayPal = (plan: SubscriptionPlan) => {
-    const confirmed = window.confirm(
-      `Redirect to PayPal checkout for ${plan.name} ($${plan.price}/mo)?\nIncludes welcome bonus of ${plan.bonusIT.toLocaleString()} $IT!`
-    );
-    if (confirmed) {
-      setActiveSubscription(plan.name);
-      setPortfolio((prev) => ({
-        ...prev,
-        IT: { amount: (prev.IT?.amount || 0) + plan.bonusIT },
-      }));
-      showToast(`Subscribed to ${plan.name} via PayPal! Received ${plan.bonusIT.toLocaleString()} $IT bonus!`, "success");
-    }
+    setActiveSubscription(plan.name);
+    setPortfolio((prev) => ({
+      ...prev,
+      IT: { amount: (prev.IT?.amount || 0) + plan.bonusIT },
+    }));
+    showToast(`PayPal approved ${plan.name}. ${plan.bonusIT.toLocaleString()} $IT bonus added.`, "success");
   };
 
   const handleDepositPayPalUSD = (amount: number) => {
@@ -692,6 +574,7 @@ export default function App() {
             onExecuteTrade={handleExecuteTrade}
             onOpenFearVoteModal={() => setIsFearVoteModalOpen(true)}
             onSwitchToForge={() => setCurrentTab('generator')}
+            onSwitchToOnramp={() => setCurrentTab('paypal')}
           />
         )}
 
@@ -800,7 +683,7 @@ export default function App() {
             <span>·</span>
             <span>Royalty Fee: 0.5% Protocol Cut</span>
             <span>·</span>
-            <span>PayPal Sandbox Active</span>
+            <span>PayPal approval-gated</span>
           </div>
         </div>
       </footer>
