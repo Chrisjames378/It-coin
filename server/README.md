@@ -1,0 +1,37 @@
+# IT Coin permit relayer
+
+This service accepts a browser-signed ERC-2612 permit and submits `permit()` using a server-side relayer account. It includes Redis-backed per-IP/per-owner rate limiting, PostgreSQL request tracking, a unique `(chain, token, owner, nonce)` constraint, EIP-712 signature verification, on-chain nonce checks, contract simulation, transaction receipt tracking, and an idempotent status endpoint.
+
+## Required environment
+
+```env
+DATABASE_URL=postgres://user:password@host:5432/itcoin
+DATABASE_SSL=true
+REDIS_URL=redis://:password@host:6379
+RELAYER_PORT=8787
+RELAYER_RATE_LIMIT=10
+IT_RPC_URL=https://mainnet-rpc.example
+IT_CHAIN_ID=1
+IT_CHAIN_NAME=Ethereum Mainnet
+IT_NATIVE_NAME=Ether
+IT_NATIVE_SYMBOL=ETH
+IT_EXPLORER_URL=https://etherscan.io
+IT_TOKEN_ADDRESS=0xVerifiedITCoin
+IT_TOKEN_NAME=IT Coin
+IT_TOKEN_VERSION=1
+IT_PERMIT_SPENDER=0xTrustedSettlementOrSwapContract
+RELAYER_PRIVATE_KEY=0x...
+```
+
+Never place `RELAYER_PRIVATE_KEY` in frontend variables or commit it. Use a KMS, HSM, or managed relayer for production. The relayer wallet must have enough native gas currency to submit permit transactions.
+
+## Run
+
+```bash
+npm run relayer:dev
+curl http://localhost:8787/health
+```
+
+The frontend should send a UUID `requestId` with the signed permit payload to `POST /api/permit/submit`. On retry, reuse the same UUID and read `GET /api/permit/:requestId`; do not create a new request ID for the same user action.
+
+This endpoint submits only `permit()`. A fully gasless swap should use an audited settlement contract that atomically calls `permit()` and the DEX swap, so a permit cannot succeed while the intended swap fails.
