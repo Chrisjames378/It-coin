@@ -37,3 +37,34 @@ create table if not exists paypal_webhook_events (
   event_type text not null,
   created_at timestamptz not null default now()
 );
+
+create table if not exists ai_automations (
+  automation_id uuid primary key,
+  name text not null,
+  agent text not null check (agent in ('market', 'risk', 'launch')),
+  cadence_seconds integer not null check (cadence_seconds between 900 and 86400),
+  context text not null default '',
+  enabled boolean not null default true,
+  next_run_at timestamptz not null default now(),
+  last_run_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists ai_automations_due_idx
+  on ai_automations (enabled, next_run_at);
+
+create table if not exists ai_automation_runs (
+  run_id uuid primary key,
+  automation_id uuid not null references ai_automations (automation_id) on delete cascade,
+  status text not null check (status in ('running', 'completed', 'failed', 'skipped')),
+  agent text not null check (agent in ('market', 'risk', 'launch')),
+  input_context text not null,
+  output_text text,
+  error text,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz
+);
+
+create index if not exists ai_automation_runs_automation_started_idx
+  on ai_automation_runs (automation_id, started_at desc);

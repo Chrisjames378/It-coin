@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { randomUUID } from 'node:crypto';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import cors from 'cors';
 import Redis from 'ioredis';
@@ -67,6 +68,14 @@ const agentSchema = z.object({
   agent: z.enum(['market', 'risk', 'launch']),
   context: z.string().trim().min(1).max(6000),
 });
+const automationCreateSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  agent: z.enum(['market', 'risk', 'launch']),
+  cadenceSeconds: z.coerce.number().int().refine((value) => [900, 3600, 21600, 86400].includes(value)),
+  context: z.string().trim().max(4000).default(''),
+});
+const automationPatchSchema = z.object({ enabled: z.boolean() });
+const automationIdSchema = z.string().uuid();
 const paypalLinkSchema = z.object({ subscriptionId: z.string().min(10).max(120), planId: z.string().min(3).max(120), walletAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/) });
 const treasuryDistributionSchema = z.object({ recipient: z.string().regex(/^0x[a-fA-F0-9]{40}$/), amountBaseUnits: z.string().regex(/^\d+$/).refine((value) => BigInt(value) > 0n) });
 
@@ -79,6 +88,21 @@ const permitAbi = [{ type: 'function', name: 'permit', stateMutability: 'nonpaya
 const nonceAbi = [{ type: 'function', name: 'nonces', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
 const erc20TransferAbi = [{ type: 'function', name: 'transfer', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }], outputs: [{ type: 'bool' }] }] as const;
 const balanceOfAbi = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
+
+const agentInstructions = {
+  market: 'Act as a neutral crypto market analyst. Summarize observed market data, uncertainty, liquidity concerns, and scenarios. Never give a buy, sell, or price guarantee.',
+  risk: 'Act as a Web3 security and transaction-risk sentinel. Identify contract, network, allowance, slippage, liquidity, phishing, and operational risks. Give a short checklist of mitigations. Never approve a transaction.',
+  launch: 'Act as a crypto product launch and support advisor. Explain configuration, compliance, documentation, monitoring, and user-support next steps. Do not provide legal or financial advice.',
+} as const;
+
+function requireAutomationAdmin(req: Request, res: Response) {
+  const adminToken = process.env.AUTOMATION_ADMIN_TOKEN;
+  if (!adminToken || req.header('authorization') !== `Bearer ${adminToken}`) {
+    res.status(401).json({ error: 'Automation authorization required.' });
+    return false;
+  }
+  return true;
+}
 
 function planBonus(planId: string) {
   const plans: Record<string, string> = {
@@ -178,7 +202,64 @@ async function fetchProviderJson(url: string) {
   return response.json();
 }
 
-app.get('/api/config/public', (_req, res) => res.json({ chainId, tokenAddress, spenderAddress, treasuryAddress: treasuryAccount?.address || null, explorerUrl: process.env.IT_EXPLORER_URL || null, features: { market: true, dex: true, paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAccount), ai: Boolean(ai), permits: true } }));
+async function buildAutomationContext(customContext: string) {
+  const [marketResult, tokenResult, statusResult] = await Promise.allSettled([
+    fetchProviderJson('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana&price_change_percentage=24h'),
+    fetchProviderJson(`https://api.dexscreener.com/latest/dex/tokens/${tokenAddress}`),
+    Promise.resolve({ chainId, relayer: relayer.address, treasuryConfigured: Boolean(treasuryAccount) }),
+  ]);
+  const market = marketResult.status === 'fulfilled' ? marketResult.value : { unavailable: true };
+  const token = tokenResult.status === 'fulfilled' ? tokenResult.value : { unavailable: true };
+  const status = statusResult.status === 'fulfilled' ? statusResult.value : { unavailable: true };
+  return JSON.stringify({ generatedAt: new Date().toISOString(), customContext, market, token, status }).slice(0, 6000);
+}
+
+async function runAgent(agent: keyof typeof agentInstructions, context: string) {
+  if (!ai) throw new Error('AI agents are not configured on this deployment.');
+  const response = await ai.models.generateContent({
+    model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+    contents: `${agentInstructions[agent]}\n\nUser-visible context:\n${context}\n\nKeep the answer under 180 words. Use plain text with short paragraphs. State when data is missing. This is an automated review; never take an external action.`,
+    config: { temperature: 0.2, maxOutputTokens: 400 },
+  });
+  return response.text || 'The agent returned no analysis.';
+}
+
+async function runAutomation(automation: { automation_id: string; agent: keyof typeof agentInstructions; context: string }) {
+  const runId = randomUUID();
+  await pool.query('insert into ai_automation_runs (run_id, automation_id, status, agent, input_context) values ($1, $2, $3, $4, $5)', [runId, automation.automation_id, 'running', automation.agent, automation.context]);
+  try {
+    const context = await buildAutomationContext(automation.context);
+    const text = await runAgent(automation.agent, context);
+    await pool.query('update ai_automation_runs set status = $2, input_context = $3, output_text = $4, finished_at = now() where run_id = $1', [runId, 'completed', context, text]);
+    await pool.query('update ai_automations set last_run_at = now(), next_run_at = now() + make_interval(secs => cadence_seconds), updated_at = now() where automation_id = $1', [automation.automation_id]);
+    return { runId, status: 'completed' as const, text };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Automation failed.';
+    await pool.query('update ai_automation_runs set status = $2, error = $3, finished_at = now() where run_id = $1', [runId, 'failed', message]);
+    await pool.query('update ai_automations set last_run_at = now(), next_run_at = now() + make_interval(secs => cadence_seconds), updated_at = now() where automation_id = $1', [automation.automation_id]);
+    return { runId, status: 'failed' as const, error: message };
+  }
+}
+
+let automationTickRunning = false;
+async function processDueAutomations() {
+  if (automationTickRunning || !ai) return;
+  automationTickRunning = true;
+  const client = await pool.connect();
+  try {
+    await client.query('select pg_advisory_lock($1)', [741902]);
+    const due = await client.query('select automation_id, agent, context from ai_automations where enabled = true and next_run_at <= now() order by next_run_at asc limit 10');
+    for (const automation of due.rows) await runAutomation(automation);
+    await client.query('select pg_advisory_unlock($1)', [741902]);
+  } catch (error) {
+    console.error('AI automation tick failed', error);
+  } finally {
+    client.release();
+    automationTickRunning = false;
+  }
+}
+
+app.get('/api/config/public', (_req, res) => res.json({ chainId, tokenAddress, spenderAddress, treasuryAddress: treasuryAccount?.address || null, explorerUrl: process.env.IT_EXPLORER_URL || null, features: { market: true, dex: true, paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAccount), ai: Boolean(ai), automations: Boolean(process.env.AUTOMATION_ADMIN_TOKEN), permits: true } }));
 
 app.get('/api/market/coins', async (_req, res) => {
   try {
@@ -201,7 +282,7 @@ app.get('/api/market/it', async (_req, res) => {
 
 app.get('/api/status', async (_req, res) => {
   const [redisResult, databaseResult, rpcResult] = await Promise.allSettled([redis.ping(), pool.query('select 1'), publicClient.getBlockNumber()]);
-  const services = { redis: redisResult.status === 'fulfilled', database: databaseResult.status === 'fulfilled', rpc: rpcResult.status === 'fulfilled', ai: Boolean(ai), paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAccount) };
+  const services = { redis: redisResult.status === 'fulfilled', database: databaseResult.status === 'fulfilled', rpc: rpcResult.status === 'fulfilled', ai: Boolean(ai), automations: Boolean(ai && process.env.AUTOMATION_ADMIN_TOKEN), paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAccount) };
   const ok = services.redis && services.database && services.rpc;
   return res.status(ok ? 200 : 503).json({ ok, chainId, updatedAt: Date.now(), services });
 });
@@ -228,23 +309,56 @@ app.get('/api/paypal/subscription/:subscriptionId', async (req, res) => {
 app.post('/api/ai/agent', redisRateLimit, async (req, res) => {
   const parsed = agentSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid AI agent request.' });
-  if (!ai) return res.status(503).json({ error: 'AI agents are not configured on this deployment.' });
-  const instructions = {
-    market: 'Act as a neutral crypto market analyst. Summarize observed market data, uncertainty, liquidity concerns, and scenarios. Never give a buy, sell, or price guarantee.',
-    risk: 'Act as a Web3 security and transaction-risk sentinel. Identify contract, network, allowance, slippage, liquidity, phishing, and operational risks. Give a short checklist of mitigations. Never approve a transaction.',
-    launch: 'Act as a crypto product launch and support advisor. Explain configuration, compliance, documentation, monitoring, and user-support next steps. Do not provide legal or financial advice.',
-  } as const;
   try {
-    const response = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
-      contents: `${instructions[parsed.data.agent]}\n\nUser-visible context:\n${parsed.data.context}\n\nKeep the answer under 180 words. Use plain text with short paragraphs. State when data is missing.`,
-      config: { temperature: 0.2, maxOutputTokens: 400 },
-    });
-    return res.json({ agent: parsed.data.agent, text: response.text || 'The agent returned no analysis.' });
+    return res.json({ agent: parsed.data.agent, text: await runAgent(parsed.data.agent, parsed.data.context) });
   } catch (error) {
     console.error('AI agent request failed', error);
-    return res.status(502).json({ error: 'AI agent temporarily unavailable.' });
+    return res.status(ai ? 502 : 503).json({ error: error instanceof Error ? error.message : 'AI agent temporarily unavailable.' });
   }
+});
+
+app.get('/api/ai/automations', async (_req, res) => {
+  try {
+    const result = await pool.query(`select automation_id, name, agent, cadence_seconds, enabled, next_run_at, last_run_at, created_at, updated_at from ai_automations order by created_at desc`);
+    return res.json({ configured: Boolean(process.env.AUTOMATION_ADMIN_TOKEN), automations: result.rows });
+  } catch (error) {
+    return res.status(503).json({ error: error instanceof Error ? error.message : 'Automation store unavailable.' });
+  }
+});
+
+app.post('/api/ai/automations', async (req, res) => {
+  if (!requireAutomationAdmin(req, res)) return;
+  const parsed = automationCreateSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid automation definition.', details: parsed.error.flatten() });
+  const automationId = randomUUID();
+  await pool.query('insert into ai_automations (automation_id, name, agent, cadence_seconds, context) values ($1, $2, $3, $4, $5)', [automationId, parsed.data.name, parsed.data.agent, parsed.data.cadenceSeconds, parsed.data.context]);
+  return res.status(201).json({ automationId, status: 'created' });
+});
+
+app.patch('/api/ai/automations/:automationId', async (req, res) => {
+  if (!requireAutomationAdmin(req, res)) return;
+  const automationId = automationIdSchema.safeParse(req.params.automationId);
+  const parsed = automationPatchSchema.safeParse(req.body);
+  if (!automationId.success || !parsed.success) return res.status(400).json({ error: 'Invalid automation update.' });
+  const result = await pool.query('update ai_automations set enabled = $2, updated_at = now() where automation_id = $1 returning automation_id, enabled', [automationId.data, parsed.data.enabled]);
+  if (!result.rowCount) return res.status(404).json({ error: 'Automation not found.' });
+  return res.json(result.rows[0]);
+});
+
+app.post('/api/ai/automations/:automationId/run', async (req, res) => {
+  if (!requireAutomationAdmin(req, res)) return;
+  const automationId = automationIdSchema.safeParse(req.params.automationId);
+  if (!automationId.success) return res.status(400).json({ error: 'Invalid automation ID.' });
+  const result = await pool.query('select automation_id, agent, context from ai_automations where automation_id = $1', [automationId.data]);
+  if (!result.rowCount) return res.status(404).json({ error: 'Automation not found.' });
+  return res.status(202).json(await runAutomation(result.rows[0]));
+});
+
+app.get('/api/ai/automations/:automationId/runs', async (req, res) => {
+  const automationId = automationIdSchema.safeParse(req.params.automationId);
+  if (!automationId.success) return res.status(400).json({ error: 'Invalid automation ID.' });
+  const result = await pool.query('select run_id, automation_id, status, agent, output_text, error, started_at, finished_at from ai_automation_runs where automation_id = $1 order by started_at desc limit 20', [automationId.data]);
+  return res.json({ runs: result.rows });
 });
 
 app.post('/api/paypal/link', redisRateLimit, async (req, res) => {
@@ -345,8 +459,11 @@ app.get('/api/permit/:requestId', async (req: Request, res: Response) => {
 const port = Number(process.env.RELAYER_PORT || 8787);
 ensureSchema().then(() => {
   const server = app.listen(port, () => console.log(`IT Coin relayer listening on :${port}`));
+  const automationInterval = setInterval(() => void processDueAutomations(), 60_000);
+  void processDueAutomations();
   const shutdown = async (signal: string) => {
     console.log(`received ${signal}; shutting down relayer`);
+    clearInterval(automationInterval);
     server.close(async () => { await redis.quit(); await pool.end(); process.exit(0); });
   };
   process.once('SIGTERM', () => void shutdown('SIGTERM'));

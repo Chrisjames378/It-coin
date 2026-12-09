@@ -52,6 +52,51 @@ paths:
                 agent: { type: string, enum: [market, risk, launch] }
                 context: { type: string, maxLength: 6000 }
       responses: { '200': { description: Agent response }, '429': { description: Rate limited }, '503': { description: AI not configured } }
+  /api/ai/automations:
+    get:
+      summary: List server-side agent automations
+      responses: { '200': { description: Automation definitions } }
+    post:
+      summary: Create a scheduled agent automation
+      security: [{ AutomationBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, agent, cadenceSeconds]
+              properties:
+                name: { type: string, maxLength: 80 }
+                agent: { type: string, enum: [market, risk, launch] }
+                cadenceSeconds: { type: integer, enum: [900, 3600, 21600, 86400] }
+                context: { type: string, maxLength: 4000 }
+      responses: { '201': { description: Created }, '401': { description: Unauthorized }, '400': { description: Invalid definition } }
+  /api/ai/automations/{automationId}:
+    patch:
+      summary: Enable or pause an agent automation
+      security: [{ AutomationBearer: [] }]
+      parameters: [{ name: automationId, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties: { enabled: { type: boolean } }
+      responses: { '200': { description: Updated }, '401': { description: Unauthorized }, '404': { description: Not found } }
+  /api/ai/automations/{automationId}/run:
+    post:
+      summary: Run an agent automation immediately
+      security: [{ AutomationBearer: [] }]
+      parameters: [{ name: automationId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '202': { description: Run completed or failed and recorded }, '401': { description: Unauthorized }, '404': { description: Not found } }
+  /api/ai/automations/{automationId}/runs:
+    get:
+      summary: Read recent automation runs
+      parameters: [{ name: automationId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Run history }, '400': { description: Invalid automation ID } }
   /api/permit/submit:
     post:
       summary: Submit a signed ERC-2612 permit
@@ -87,5 +132,8 @@ paths:
 components:
   securitySchemes:
     TreasuryBearer:
+      type: http
+      scheme: bearer
+    AutomationBearer:
       type: http
       scheme: bearer

@@ -27,6 +27,7 @@ IT_PERMIT_SPENDER=0xTrustedSettlementOrSwapContract
 RELAYER_PRIVATE_KEY=0x...
 TREASURY_PRIVATE_KEY=0x...
 TREASURY_ADMIN_TOKEN=long-random-secret
+AUTOMATION_ADMIN_TOKEN=separate-long-random-secret
 PAYPAL_CLIENT_ID=server-side-client-id
 PAYPAL_CLIENT_SECRET=server-side-client-secret
 PAYPAL_WEBHOOK_ID=verified-webhook-id
@@ -59,6 +60,12 @@ curl http://localhost:8787/ready
 
 `POST /api/ai/agent` provides the market, risk, and launch assistants when `GEMINI_API_KEY` is configured. They receive only public market and wallet-state context and cannot sign transactions or access keys. `POST /api/permit/submit` remains approval-only; a fully gasless swap requires the separately documented audited settlement contract.
 
+## Automated agent worker
+
+The relayer checks due automation rows every minute. It uses a PostgreSQL advisory lock so only one instance processes a schedule, collects fresh public market and service context, runs the selected agent, and stores the result in `ai_automation_runs`. Supported cadences are 15 minutes, 1 hour, 6 hours, and 24 hours.
+
+Set `AUTOMATION_ADMIN_TOKEN` to enable management. Protect `POST /api/ai/automations`, `PATCH /api/ai/automations/:automationId`, and `POST /api/ai/automations/:automationId/run` with `Authorization: Bearer <AUTOMATION_ADMIN_TOKEN>`. The scheduler is analysis-only. It cannot sign permits, move treasury funds, change allowances, or execute swaps.
+
 ## Unified API surface
 
-The same service exposes `GET /api/config/public` for non-secret chain and feature configuration, `GET /api/status` for RPC/Redis/PostgreSQL and optional-service readiness, `GET /api/market/coins` for the CoinGecko market feed, and `GET /api/market/it` for the DexScreener IT Coin pair feed. PayPal uses `POST /api/paypal/link`, `POST /api/paypal/webhook`, and `GET /api/paypal/subscription/:subscriptionId`; the frontend polls the status route until the treasury transaction is fulfilled. Treasury operators use `GET /api/treasury/status` and the protected `POST /api/treasury/distribute`. Permit and AI routes remain `POST /api/permit/submit`, `GET /api/permit/:requestId`, and `POST /api/ai/agent`. The frontend can point `VITE_API_URL`, `VITE_RELAYER_URL`, `VITE_AI_API_URL`, and `VITE_PAYPAL_API_URL` at this service. An OpenAPI 3 contract is maintained at `server/openapi.yaml`.
+The same service exposes `GET /api/config/public` for non-secret chain and feature configuration, `GET /api/status` for RPC/Redis/PostgreSQL and optional-service readiness, `GET /api/market/coins`, and `GET /api/market/it`. PayPal uses `POST /api/paypal/link`, `POST /api/paypal/webhook`, and `GET /api/paypal/subscription/:subscriptionId`; the frontend polls the status route until the treasury transaction is fulfilled. Treasury operators use `GET /api/treasury/status` and the protected `POST /api/treasury/distribute`. Permit, AI, and automation routes are documented in `server/openapi.yaml`. The frontend can point `VITE_API_URL`, `VITE_RELAYER_URL`, `VITE_AI_API_URL`, and `VITE_PAYPAL_API_URL` at this service.
