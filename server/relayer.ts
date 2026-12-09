@@ -53,6 +53,20 @@ app.use((req, res, next) => {
   next();
 });
 
+const requestMetrics = new Map<string, { count: number; errors: number; totalMs: number }>();
+app.use((req, res, next) => {
+  const started = Date.now();
+  res.on('finish', () => {
+    const key = `${req.method} ${req.route?.path || req.path}`;
+    const current = requestMetrics.get(key) || { count: 0, errors: 0, totalMs: 0 };
+    current.count += 1;
+    current.errors += res.statusCode >= 500 ? 1 : 0;
+    current.totalMs += Date.now() - started;
+    requestMetrics.set(key, current);
+  });
+  next();
+});
+
 const permitSchema = z.object({
   requestId: z.string().uuid(),
   chainId: z.coerce.number().int(),
@@ -127,6 +141,15 @@ function readSessionToken(value: string | undefined) {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub?: string; exp?: number };
     return parsed.sub && parsed.exp && parsed.exp > Math.floor(Date.now() / 1000) ? parsed : null;
   } catch { return null; }
+}
+
+function requireWalletSession(req: Request, res: Response) {
+  const session = readSessionToken(req.header('authorization'));
+  if (!session?.sub) {
+    res.status(401).json({ error: 'Valid wallet session required.' });
+    return null;
+  }
+  return getAddress(session.sub);
 }
 
 function planBonus(planId: string) {
@@ -219,6 +242,15 @@ app.get('/ready', async (_req, res) => {
   } catch (error) {
     return res.status(503).json({ ok: false, error: error instanceof Error ? error.message : 'Dependencies unavailable.' });
   }
+});
+
+app.get('/metrics', (_req, res) => {
+  res.type('text/plain').send([...requestMetrics.entries()].map(([route, value]) => {
+    const [method, ...pathParts] = route.split(' ');
+    const path = pathParts.join(' ').replace(/[^a-zA-Z0-9_]/g, '_');
+    const average = value.count ? value.totalMs / value.count : 0;
+    return `itcoin_http_requests_total{method="${method}",route="${path}"} ${value.count}\nitcoin_http_errors_total{method="${method}",route="${path}"} ${value.errors}\nitcoin_http_request_duration_ms_avg{method="${method}",route="${path}"} ${average.toFixed(2)}`;
+  }).join('\n') || '# no requests recorded\n');
 });
 
 async function fetchProviderJson(url: string) {
@@ -386,8 +418,11 @@ app.get('/api/treasury/status', async (_req, res) => {
 });
 
 app.get('/api/paypal/subscription/:subscriptionId', async (req, res) => {
+  const sessionAddress = requireWalletSession(req, res);
+  if (!sessionAddress) return;
   const result = await pool.query('select subscription_id, plan_id, wallet_address, status, tx_hash, error, created_at, updated_at from paypal_subscriptions where subscription_id = $1', [req.params.subscriptionId]);
   if (!result.rowCount) return res.status(404).json({ error: 'Subscription not found.' });
+  if (result.rows[0].wallet_address !== sessionAddress.toLowerCase()) return res.status(403).json({ error: 'Subscription does not belong to the authenticated wallet.' });
   return res.json(result.rows[0]);
 });
 
@@ -447,11 +482,14 @@ app.get('/api/ai/automations/:automationId/runs', async (req, res) => {
 });
 
 app.post('/api/paypal/link', redisRateLimit, async (req, res) => {
+  const sessionAddress = requireWalletSession(req, res);
+  if (!sessionAddress) return;
   const parsed = paypalLinkSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid PayPal subscription link.' });
   try {
     planBonus(parsed.data.planId);
     const wallet = getAddress(parsed.data.walletAddress).toLowerCase();
+    if (wallet !== sessionAddress.toLowerCase()) return res.status(403).json({ error: 'Wallet does not match the authenticated session.' });
     await pool.query(`insert into paypal_subscriptions (subscription_id, plan_id, wallet_address) values ($1, $2, $3) on conflict (subscription_id) do update set plan_id = excluded.plan_id, wallet_address = excluded.wallet_address, updated_at = now()`, [parsed.data.subscriptionId, parsed.data.planId, wallet]);
     return res.status(202).json({ status: 'pending_webhook_verification', subscriptionId: parsed.data.subscriptionId });
   } catch (error) {

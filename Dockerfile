@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
-COPY package.json bun.lock ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY . .
 RUN npm run lint && npm run build
 
@@ -13,8 +13,8 @@ EXPOSE 8080
 FROM node:22-bookworm-slim AS relayer
 WORKDIR /app
 ENV NODE_ENV=production
-COPY package.json bun.lock ./
-RUN npm install --omit=dev
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY server ./server
 COPY tsconfig.json ./tsconfig.json
 EXPOSE 8787

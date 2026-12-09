@@ -5,3 +5,7 @@ import './index.css';
 
 const isAdvertisingRoute = window.location.pathname.replace(/\/$/, '') === '/advertise';
 createRoot(document.getElementById('root')!).render(isAdvertisingRoute ? <AdvertisingLanding /> : <App />);
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/service-worker.js'));
+}

@@ -66,7 +66,7 @@ curl http://localhost:8787/health
 curl http://localhost:8787/ready
 ```
 
-`/health` verifies Redis and PostgreSQL. `/ready` also verifies the RPC by reading the latest block and is suitable for a container readiness probe. The process closes its HTTP server, Redis connection, and PostgreSQL pool on SIGTERM/SIGINT.
+`/health` verifies Redis and PostgreSQL. `/ready` also verifies the RPC by reading the latest block and is suitable for a container readiness probe. `/metrics` exposes low-cardinality request counts, 5xx counts, and average latency for a Prometheus-compatible scraper. The process closes its HTTP server, Redis connection, and PostgreSQL pool on SIGTERM/SIGINT.
 
 `POST /api/ai/agent` provides the market, risk, and launch assistants when `GEMINI_API_KEY` is configured. They receive only public market and wallet-state context and cannot sign transactions or access keys. `POST /api/permit/submit` remains approval-only; a fully gasless swap requires the separately documented audited settlement contract.
 
@@ -82,4 +82,4 @@ The same service exposes `GET /api/config/public` for non-secret chain and featu
 
 ## Deployment
 
-`Dockerfile` provides `web` and `relayer` targets. `docker-compose.yml` runs the web container, relayer, PostgreSQL, and Redis with persistent volumes. Set a real `.env` file before running `docker compose up -d`. The GitHub Actions workflow validates TypeScript, builds the PWA, and builds both container targets. The Expo client lives in `mobile/`; see `mobile/README.md` for native build configuration.
+`Dockerfile` provides `web` and `relayer` targets and uses the tracked npm lockfile with `npm ci`. `docker-compose.yml` runs the web container, relayer, PostgreSQL, and Redis with persistent volumes. Set a real `.env` file before running `docker compose up -d`. The GitHub Actions workflow validates the web and mobile packages, builds both container targets, and publishes tagged images to GitHub Container Registry on `main`; it does not deploy them to a cloud account without a provider-specific deployment job and credentials. The Expo client lives in `mobile/`; see `mobile/README.md` for native build configuration.

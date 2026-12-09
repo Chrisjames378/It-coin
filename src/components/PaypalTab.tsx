@@ -32,6 +32,10 @@ export const PaypalTab: React.FC<PaypalTabProps> = ({ activeSubscription, wallet
   const [fulfillmentTx, setFulfillmentTx] = useState<string | null>(null);
   const renderedButtons = useRef<Set<string>>(new Set());
   const apiUrl = ((import.meta.env.VITE_PAYPAL_API_URL as string | undefined) || (import.meta.env.VITE_RELAYER_URL as string | undefined) || '').replace(/\/$/, '');
+  const sessionHeaders = (): Record<string, string> => {
+    const token = sessionStorage.getItem('it_coin_session');
+    return token ? { authorization: `Bearer ${token}` } : {};
+  };
 
   useEffect(() => {
     if (!paypalClientId || window.paypal) { setSdkReady(Boolean(window.paypal)); return; }
@@ -58,7 +62,7 @@ export const PaypalTab: React.FC<PaypalTabProps> = ({ activeSubscription, wallet
           if (!walletAddress) { setSdkError('Connect the wallet that should receive IT Coin before approving PayPal.'); return; }
           if (!apiUrl) { setSdkError('PayPal fulfillment service is not configured.'); return; }
           try {
-            const response = await fetch(`${apiUrl}/api/paypal/link`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subscriptionId: data.subscriptionID, planId, walletAddress }) });
+            const response = await fetch(`${apiUrl}/api/paypal/link`, { method: 'POST', headers: { 'content-type': 'application/json', ...sessionHeaders() }, body: JSON.stringify({ subscriptionId: data.subscriptionID, planId, walletAddress }) });
             const body = await response.json() as { error?: string };
             if (!response.ok) throw new Error(body.error || 'PayPal subscription could not be linked.');
             setLinkedSubscriptionId(data.subscriptionID);
@@ -78,7 +82,7 @@ export const PaypalTab: React.FC<PaypalTabProps> = ({ activeSubscription, wallet
     let cancelled = false;
     const poll = async () => {
       try {
-        const response = await fetch(`${apiUrl}/api/paypal/subscription/${encodeURIComponent(linkedSubscriptionId)}`);
+        const response = await fetch(`${apiUrl}/api/paypal/subscription/${encodeURIComponent(linkedSubscriptionId)}`, { headers: sessionHeaders() });
         if (!response.ok) return;
         const body = await response.json() as { status?: 'pending' | 'fulfilled' | 'failed'; tx_hash?: string };
         if (!cancelled && body.status) { setFulfillmentStatus(body.status); setFulfillmentTx(body.tx_hash || null); }

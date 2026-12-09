@@ -18,6 +18,10 @@ paths:
       responses:
         '200': { description: Ready }
         '503': { description: Not ready }
+  /metrics:
+    get:
+      summary: Prometheus-compatible request metrics
+      responses: { '200': { description: Metrics text } }
   /api/config/public:
     get:
       summary: Non-secret chain and feature configuration
@@ -138,7 +142,8 @@ paths:
   /api/paypal/link:
     post:
       summary: Link an approved PayPal subscription to a wallet
-      responses: { '202': { description: Pending webhook verification }, '400': { description: Invalid link } }
+      security: [{ WalletBearer: [] }]
+      responses: { '202': { description: Pending webhook verification }, '400': { description: Invalid link }, '401': { description: Unauthorized }, '403': { description: Wallet mismatch } }
   /api/paypal/webhook:
     post:
       summary: Verified PayPal webhook receiver
@@ -146,8 +151,9 @@ paths:
   /api/paypal/subscription/{subscriptionId}:
     get:
       summary: Subscription fulfillment status
+      security: [{ WalletBearer: [] }]
       parameters: [{ name: subscriptionId, in: path, required: true, schema: { type: string } }]
-      responses: { '200': { description: Status }, '404': { description: Not found } }
+      responses: { '200': { description: Status }, '401': { description: Unauthorized }, '403': { description: Wallet mismatch }, '404': { description: Not found } }
   /api/treasury/distribute:
     post:
       summary: Manually distribute IT Coin from treasury
