@@ -5,7 +5,7 @@ import { Wallet, X, Check, ExternalLink, ShieldCheck } from 'lucide-react';
 interface WalletModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConnect: (provider: WalletProvider) => void;
+  onConnect: (provider: WalletProvider, address?: string) => void;
   connectedWallet: WalletProvider | null;
 }
 
@@ -36,7 +36,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
       const account = accounts?.[0];
       if (!account) throw new Error('The wallet did not return an account.');
       setAddress(account);
-      onConnect('MetaMask');
+      onConnect('MetaMask', account);
       if (chainId !== '0x1' && chainId !== '0xaa36a7') {
         setError('Wallet connected. Switch to Ethereum Mainnet or Sepolia before signing a transaction.');
       }

@@ -29,6 +29,8 @@ import { NftTab } from './components/NftTab';
 import { PaypalTab } from './components/PaypalTab';
 import { PortfolioTab } from './components/PortfolioTab';
 import { LaunchHubTab } from './components/LaunchHubTab';
+import { OnChainStatus } from './components/OnChainStatus';
+import { ItTokenState, readItMarket, readItTokenState } from './lib/web3';
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<TabType>('exchange');
@@ -119,6 +121,8 @@ export default function App() {
   // Subscriptions & Wallet
   const [activeSubscription, setActiveSubscription] = useState<string | null>(null);
   const [connectedWallet, setConnectedWallet] = useState<WalletProvider | null>(null);
+  const [walletAddress, setWalletAddress] = useState<string | null>(null);
+  const [onChainState, setOnChainState] = useState<ItTokenState>({ configured: false });
 
   // Modals & Overlay
   const [isWalletModalOpen, setIsWalletModalOpen] = useState<boolean>(false);
@@ -167,6 +171,28 @@ export default function App() {
     const interval = window.setInterval(refreshMarkets, 30000);
     return () => { cancelled = true; window.clearInterval(interval); };
   }, [showToast]);
+
+  // Read the configured token contract and its most liquid DEX pair. Until configured,
+  // the UI stays in setup mode instead of displaying invented on-chain values.
+  useEffect(() => {
+    let cancelled = false;
+    const refreshItToken = async () => {
+      const [tokenResult, marketResult] = await Promise.allSettled([
+        readItTokenState(walletAddress || undefined),
+        readItMarket(),
+      ]);
+      if (cancelled) return;
+      const token = tokenResult.status === 'fulfilled' ? tokenResult.value : { configured: false, error: 'Token contract read failed.' };
+      const market = marketResult.status === 'fulfilled' ? marketResult.value : {};
+      setOnChainState({ ...token, ...market });
+      if (market.priceUsd) {
+        setCoins((previous) => previous.map((coin) => coin.symbol === 'IT' ? { ...coin, price: market.priceUsd!, change24h: market.change24h ?? coin.change24h, history: [...coin.history, market.priceUsd!].slice(-40), mcap: market.priceUsd! * coin.supply } : coin));
+      }
+    };
+    refreshItToken();
+    const interval = window.setInterval(refreshItToken, 30000);
+    return () => { cancelled = true; window.clearInterval(interval); };
+  }, [walletAddress]);
 
   // Autosave to localStorage
   useEffect(() => {
@@ -529,8 +555,9 @@ export default function App() {
       <WalletModal
         isOpen={isWalletModalOpen}
         onClose={() => setIsWalletModalOpen(false)}
-        onConnect={(provider) => {
+        onConnect={(provider, address) => {
           setConnectedWallet(provider);
+          setWalletAddress(address || null);
           showToast(`Connected to ${provider} Web3 wallet!`, "success");
         }}
         connectedWallet={connectedWallet}
@@ -564,6 +591,7 @@ export default function App() {
 
       {/* Main Viewport Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
+        <OnChainStatus state={onChainState} walletAddress={walletAddress} />
         {currentTab === 'exchange' && (
           <TerminalTab
             coins={coins}
