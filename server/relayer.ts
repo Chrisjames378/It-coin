@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
+import cors from 'cors';
 import Redis from 'ioredis';
 import { z } from 'zod';
 import {
@@ -31,6 +32,11 @@ const publicClient = createPublicClient({ chain, transport: http(required('IT_RP
 const walletClient = createWalletClient({ account: relayer, chain, transport: http(required('IT_RPC_URL')) });
 const redis = new Redis(required('REDIS_URL'), { maxRetriesPerRequest: 2 });
 const app = express();
+const allowedOrigins = (process.env.RELAYER_ALLOWED_ORIGINS || process.env.APP_ORIGIN || 'http://localhost:3000').split(',').map((origin) => origin.trim()).filter(Boolean);
+app.use(cors({ origin: (origin, callback) => {
+  if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+  return callback(new Error('Origin is not allowed by the relayer CORS policy.'));
+} }));
 app.use(express.json({ limit: '32kb' }));
 app.set('trust proxy', 1);
 

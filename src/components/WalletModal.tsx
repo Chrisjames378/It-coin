@@ -9,14 +9,6 @@ interface WalletModalProps {
   connectedWallet: WalletProvider | null;
 }
 
-type EthereumProvider = {
-  request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
-};
-
-declare global {
-  interface Window { ethereum?: EthereumProvider; }
-}
-
 export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onConnect, connectedWallet }) => {
   const [address, setAddress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

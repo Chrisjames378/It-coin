@@ -30,6 +30,7 @@ import { PaypalTab } from './components/PaypalTab';
 import { PortfolioTab } from './components/PortfolioTab';
 import { LaunchHubTab } from './components/LaunchHubTab';
 import { OnChainStatus } from './components/OnChainStatus';
+import { PermitApprovalCard } from './components/PermitApprovalCard';
 import { ItTokenState, readItMarket, readItTokenState } from './lib/web3';
 
 export default function App() {
@@ -193,6 +194,27 @@ export default function App() {
     const interval = window.setInterval(refreshItToken, 30000);
     return () => { cancelled = true; window.clearInterval(interval); };
   }, [walletAddress]);
+
+  useEffect(() => {
+    const provider = window.ethereum;
+    if (!provider?.on) return;
+    const handleAccountsChanged = (...args: unknown[]) => {
+      const accounts = args[0];
+      const nextAddress = Array.isArray(accounts) && typeof accounts[0] === 'string' ? accounts[0] : null;
+      setWalletAddress(nextAddress);
+      if (!nextAddress) setConnectedWallet(null);
+    };
+    const handleChainChanged = () => {
+      setOnChainState({ configured: false, error: 'Network changed. Refreshing on-chain data…' });
+      showToast('Wallet network changed. On-chain data is refreshing.', 'info');
+    };
+    provider.on('accountsChanged', handleAccountsChanged);
+    provider.on('chainChanged', handleChainChanged);
+    return () => {
+      provider.removeListener?.('accountsChanged', handleAccountsChanged);
+      provider.removeListener?.('chainChanged', handleChainChanged);
+    };
+  }, [showToast]);
 
   // Autosave to localStorage
   useEffect(() => {
@@ -592,6 +614,7 @@ export default function App() {
       {/* Main Viewport Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <OnChainStatus state={onChainState} walletAddress={walletAddress} />
+        <PermitApprovalCard walletAddress={walletAddress} onNotify={showToast} />
         {currentTab === 'exchange' && (
           <TerminalTab
             coins={coins}
