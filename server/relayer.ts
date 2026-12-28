@@ -94,6 +94,7 @@ const automationCreateSchema = z.object({
 });
 const automationPatchSchema = z.object({ enabled: z.boolean() });
 const automationIdSchema = z.string().uuid();
+const revoltNotifySchema = z.object({ eventId: z.string().uuid(), eventType: z.enum(['chain.transfer', 'treasury.alert', 'service.alert']), message: z.string().trim().min(1).max(1800) });
 const walletAddressSchema = z.string().regex(/^0x[a-fA-F0-9]{40}$/);
 const authVerifySchema = z.object({ address: walletAddressSchema, nonce: z.string().min(32).max(128), signature: z.string().regex(/^0x[a-fA-F0-9]{130}$/) });
 const dexQuoteSchema = z.object({ sellToken: walletAddressSchema, buyToken: walletAddressSchema, sellAmountBaseUnits: z.string().regex(/^\d+$/).refine((value) => BigInt(value) > 0n), takerAddress: walletAddressSchema.optional() });
@@ -462,6 +463,92 @@ app.get('/api/chain/indexed-transfers', async (req, res) => {
     });
   } catch (error) {
     return res.status(503).json({ error: error instanceof Error ? error.message : 'Indexed transfer history unavailable.' });
+  }
+});
+
+
+function requireRevoltAdmin(req: Request, res: Response) {
+  const token = process.env.REVOLT_NOTIFY_ADMIN_TOKEN;
+  if (!token || req.header('authorization') !== `Bearer ${token}`) {
+    res.status(401).json({ error: 'Revolt notification authorization required.' });
+    return false;
+  }
+  return true;
+}
+
+function revoltApiBase() {
+  const value = process.env.REVOLT_API_BASE || 'https://api.revolt.chat';
+  const url = new URL(value);
+  if (url.protocol !== 'https:') throw new Error('Revolt API base must use HTTPS.');
+  return url.toString().replace(/\/$/, '');
+}
+
+app.get('/api/revolt/status', async (req, res) => {
+  if (!requireRevoltAdmin(req, res)) return;
+  const botToken = process.env.REVOLT_BOT_TOKEN;
+  const channelId = process.env.REVOLT_ALERT_CHANNEL_ID;
+  if (!botToken || !channelId) return res.status(503).json({ configured: false, message: 'Create the Revolt bot, invite it to your server, and configure its server-side token and alert channel ID.' });
+  try {
+    const response = await fetch(`${revoltApiBase()}/users/@me`, {
+      headers: { 'X-Bot-Token': botToken, accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return res.status(502).json({ configured: true, connected: false, providerStatus: response.status });
+    const bot = await response.json() as { _id?: string; username?: string };
+    return res.json({ configured: true, connected: true, botId: bot._id || null, botName: bot.username || null, channelConfigured: true, updatedAt: Date.now() });
+  } catch (error) {
+    return res.status(502).json({ configured: true, connected: false, error: error instanceof Error ? error.message : 'Revolt API unavailable.' });
+  }
+});
+
+app.post('/api/revolt/notify', async (req, res) => {
+  if (!requireRevoltAdmin(req, res)) return;
+  const parsed = revoltNotifySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid Revolt notification.' });
+  const botToken = process.env.REVOLT_BOT_TOKEN;
+  const channelId = process.env.REVOLT_ALERT_CHANNEL_ID;
+  if (!botToken || !channelId) return res.status(503).json({ configured: false, error: 'Revolt bot token or alert channel is not configured.' });
+
+  const inserted = await pool.query(
+    `insert into revolt_notification_events (event_id, event_type, status)
+     values ($1, $2, 'pending') on conflict (event_id) do nothing returning event_id`,
+    [parsed.data.eventId, parsed.data.eventType],
+  );
+  if (!inserted.rowCount) {
+    const existing = await pool.query('select status, provider_message_id from revolt_notification_events where event_id = $1', [parsed.data.eventId]);
+    return res.status(existing.rows[0]?.status === 'sent' ? 200 : 409).json({
+      duplicate: true,
+      status: existing.rows[0]?.status || 'unknown',
+      messageId: existing.rows[0]?.provider_message_id || null,
+    });
+  }
+
+  try {
+    const response = await fetch(`${revoltApiBase()}/channels/${encodeURIComponent(channelId)}/messages`, {
+      method: 'POST',
+      headers: {
+        'X-Bot-Token': botToken,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': parsed.data.eventId,
+      },
+      body: JSON.stringify({ content: parsed.data.message }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error(`Revolt message request failed with status ${response.status}.`);
+    const result = await response.json() as { _id?: string };
+    await pool.query(
+      `update revolt_notification_events set status = 'sent', provider_message_id = $2,
+       error = null, updated_at = now() where event_id = $1`,
+      [parsed.data.eventId, result._id || null],
+    );
+    return res.status(202).json({ eventId: parsed.data.eventId, status: 'sent', messageId: result._id || null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Revolt notification failed.';
+    await pool.query(
+      `update revolt_notification_events set status = 'failed', error = $2, updated_at = now() where event_id = $1`,
+      [parsed.data.eventId, message],
+    );
+    return res.status(502).json({ eventId: parsed.data.eventId, status: 'failed', error: message });
   }
 });
 
