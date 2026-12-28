@@ -1,33 +1,24 @@
 @import "tailwindcss";
-
-:root { color-scheme: dark; }
-
-@layer utilities {
-  .font-creepster { font-family: 'Creepster', cursive, sans-serif; }
-  .display-title { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; letter-spacing: -0.045em; line-height: .98; }
-  .eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: .16em; font-weight: 700; }
-  .surface-card { background: rgba(16, 21, 27, .86); border: 1px solid rgba(255,255,255,.09); border-radius: 22px; box-shadow: 0 18px 60px rgba(0,0,0,.18); }
-  .hero-panel { background: radial-gradient(circle at 85% 20%, rgba(16,185,129,.15), transparent 34%), linear-gradient(135deg, #101920, #10151b 60%, #111317); border: 1px solid rgba(52,211,153,.22); border-radius: 26px; box-shadow: 0 18px 70px rgba(0,0,0,.25); }
-  .section-title { color: #f8fafc; font-size: 15px; font-weight: 700; }
-  .icon-tile { width: 40px; height: 40px; border-radius: 13px; display:flex; align-items:center; justify-content:center; }
-  .field-label { color: #94a3b8; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; }
-  .field-input { width: 100%; background: #090d11; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; padding: 11px 12px; color: #f8fafc; font-family: 'JetBrains Mono', monospace; font-size: 12px; outline: none; }
-  .field-input:focus { border-color: rgba(52,211,153,.75); box-shadow: 0 0 0 3px rgba(52,211,153,.1); }
-  .primary-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding: 12px 16px; border-radius: 13px; background: #10b981; color:#04130e; font-size: 12px; font-weight: 800; transition: transform .2s, background .2s; }
-  .primary-button:hover { background:#34d399; transform: translateY(-1px); }
-  .step-number { width: 24px; height:24px; flex:0 0 24px; border-radius:999px; display:flex; align-items:center; justify-content:center; background:rgba(52,211,153,.12); color:#6ee7b7; font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:700; }
+:root{color-scheme:dark;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;--it-emerald:#54e0b0;--it-cyan:#69c8ed;--it-panel:rgba(15,23,30,.84);--it-line:rgba(148,163,184,.14)}
+@layer utilities{
+.font-creepster{font-family:'Creepster',cursive,sans-serif}.display-title{font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;letter-spacing:-.045em;line-height:.98}.eyebrow{font-family:'JetBrains Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.16em;font-weight:700}
+.surface-card{background:var(--it-panel);border:1px solid var(--it-line);border-radius:22px;box-shadow:0 18px 60px rgba(0,0,0,.2);backdrop-filter:blur(16px)}
+.hero-panel{background:radial-gradient(circle at 84% 12%,rgba(16,185,129,.18),transparent 30%),radial-gradient(circle at 12% 100%,rgba(56,189,248,.1),transparent 35%),linear-gradient(135deg,#101c22,#10151b 62%,#111317);border:1px solid rgba(52,211,153,.22);border-radius:26px;box-shadow:0 22px 72px rgba(0,0,0,.28)}
+.section-title{color:#f8fafc;font-size:15px;font-weight:700;letter-spacing:-.02em}.icon-tile{width:40px;height:40px;border-radius:13px;display:flex;align-items:center;justify-content:center}
+.field-label{color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}.field-input{width:100%;background:rgba(5,10,14,.82);border:1px solid var(--it-line);border-radius:12px;padding:11px 12px;color:#f8fafc;font-family:'JetBrains Mono',monospace;font-size:12px;outline:none;transition:border-color .18s ease,box-shadow .18s ease}
+.field-input:focus{border-color:rgba(52,211,153,.75);box-shadow:0 0 0 3px rgba(52,211,153,.1)}.primary-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 16px;border-radius:13px;background:linear-gradient(135deg,#65e6b5,#38cfa2);color:#04130e;font-size:12px;font-weight:800;transition:transform .2s,filter .2s,box-shadow .2s;box-shadow:0 8px 24px rgba(16,185,129,.12)}
+.primary-button:hover{filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 12px 28px rgba(16,185,129,.2)}.step-number{width:24px;height:24px;flex:0 0 24px;border-radius:999px;display:flex;align-items:center;justify-content:center;background:rgba(52,211,153,.12);color:#6ee7b7;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700}
 }
-
-body { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; background: #080b0e; color: #f1f5f9; }
-code, pre, .font-mono { font-family: 'JetBrains Mono', monospace; }
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #080b0e; }
-::-webkit-scrollbar-thumb { background: #27313a; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #10b981; }
-
-@keyframes float { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-8px); } }
-.animate-float { animation: float 4s ease-in-out infinite; }
-@keyframes pulseGlow { 0%, 100% { box-shadow: 0 0 15px rgba(16,185,129,.18); } 50% { box-shadow: 0 0 32px rgba(16,185,129,.38); } }
-.pulse-glow { animation: pulseGlow 3s infinite; }
-@keyframes jumpScareShake { 0%,100% { transform: translate(1px,1px) rotate(0deg); } 20% { transform: translate(-3px,0) rotate(1deg); } 40% { transform: translate(1px,-1px) rotate(1deg); } 60% { transform: translate(-3px,1px); } 80% { transform: translate(-1px,-1px) rotate(1deg); } }
-.jumpscare-active { animation: jumpScareShake .4s ease-in-out infinite; }
+*{box-sizing:border-box}html{min-width:320px;scroll-behavior:smooth}
+body{margin:0;min-height:100vh;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,sans-serif;background:radial-gradient(ellipse at 12% -12%,rgba(16,185,129,.105),transparent 38rem),radial-gradient(ellipse at 92% 14%,rgba(56,189,248,.075),transparent 34rem),#080b0e;color:#f1f5f9}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.2;background-image:linear-gradient(rgba(148,163,184,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,184,.045) 1px,transparent 1px);background-size:48px 48px;mask-image:linear-gradient(to bottom,black,transparent 78%)}
+code,pre,.font-mono{font-family:'JetBrains Mono',monospace}button,input,select,textarea{font:inherit}button{-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--it-cyan);outline-offset:3px}::selection{background:rgba(52,211,153,.28);color:#fff}
+::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-track{background:#080b0e}::-webkit-scrollbar-thumb{background:#27313a;border-radius:8px}::-webkit-scrollbar-thumb:hover{background:#10b981}.scrollbar-none{scrollbar-width:none}.scrollbar-none::-webkit-scrollbar{display:none}
+header{background:rgba(8,13,17,.86)!important;border-color:rgba(148,163,184,.13)!important;box-shadow:0 12px 40px rgba(0,0,0,.18)}main{isolation:isolate}main>[role=status]{backdrop-filter:blur(12px)}
+main .rounded-2xl,main .rounded-xl{transition:border-color .2s ease,box-shadow .2s ease}main .border-\[\#30363d\]{border-color:rgba(148,163,184,.14)}main .bg-\[\#151b22\]{background:linear-gradient(145deg,rgba(20,29,37,.94),rgba(13,19,25,.96))}main .bg-\[\#0b0e14\]{background-color:rgba(7,12,16,.86)}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}.animate-float{animation:float 4s ease-in-out infinite}
+@keyframes pulseGlow{0%,100%{box-shadow:0 0 15px rgba(16,185,129,.16)}50%{box-shadow:0 0 30px rgba(16,185,129,.3)}}.pulse-glow{animation:pulseGlow 3.4s ease-in-out infinite}
+@keyframes jumpScareShake{0%,100%{transform:translate(1px,1px) rotate(0)}20%{transform:translate(-3px,0) rotate(1deg)}40%{transform:translate(1px,-1px) rotate(1deg)}60%{transform:translate(-3px,1px)}80%{transform:translate(-1px,-1px) rotate(1deg)}}.jumpscare-active{animation:jumpScareShake .4s ease-in-out infinite}
+@media(max-width:640px){body{background-attachment:scroll}header{backdrop-filter:blur(18px)}main{padding-top:1rem!important}main .rounded-2xl{border-radius:18px}main .rounded-xl{border-radius:13px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
