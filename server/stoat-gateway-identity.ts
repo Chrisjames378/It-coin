@@ -48,7 +48,7 @@ export function stoatMessagePrincipal(
   event: StoatGatewayEvent,
   channelServerIndex: ReadonlyMap<string, string>,
   botUserId: string,
-): { userId: string; serverId: string } | null {
+): { userId: string; serverId: string; channelId: string } | null {
   if (!authenticated || !idPattern.test(botUserId)) return null;
   if (event.type !== 'Message') return null;
   const message = event as unknown as StoatGatewayMessage;
@@ -57,7 +57,7 @@ export function stoatMessagePrincipal(
   if (message.author === botUserId) return null;
   const serverId = channelServerIndex.get(message.channel);
   if (!serverId || !idPattern.test(serverId)) return null;
-  return { userId: message.author, serverId };
+  return { userId: message.author, serverId, channelId: message.channel };
 }
 
 /** Process gateway Bulk wrappers without trusting arbitrary nested values. */
