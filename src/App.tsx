@@ -549,7 +549,7 @@ export default function App() {
         <div role="status" className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/[0.05] px-4 py-3 text-xs leading-relaxed text-amber-100">Testnet / preview mode: only balances and transfers read from a verified Base Sepolia contract are on-chain data. Token deployment, staking, lending, bridge transfers, NFT minting, cash deposits and Treasury payouts are not enabled as real transactions yet. No sample balance or preview action represents money or tokens held in a wallet.</div>
         <RelayerStatusCard onNotify={showToast} />
         <ApiStatusCard />
-        <TreasuryStatusCard />
+        <TreasuryStatusCard walletAddress={walletAddress} />
         <PermitApprovalCard walletAddress={walletAddress} onNotify={showToast} />
         <SwapSafetyCard priceUsd={onChainState.priceUsd} liquidityUsd={onChainState.liquidityUsd} pairUrl={onChainState.pairUrl} />
         <AIAgentPanel state={onChainState} walletAddress={walletAddress} onNotify={showToast} />
