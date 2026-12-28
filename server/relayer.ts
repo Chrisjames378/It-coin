@@ -384,7 +384,7 @@ app.get('/api/chain/transfers', async (req, res) => {
     const maxWindow = 2000n;
     const defaultFrom = latestBlock > maxWindow ? latestBlock - maxWindow : 0n;
     const requestedFrom = parsed.data.fromBlock === undefined ? defaultFrom : BigInt(parsed.data.fromBlock);
-    const fromBlock = requestedFrom > defaultFrom ? requestedFrom : defaultFrom;
+    const fromBlock = requestedFrom > latestBlock ? latestBlock : requestedFrom > defaultFrom ? requestedFrom : defaultFrom;
     const address = getAddress(parsed.data.wallet);
     const [sent, received] = await Promise.all([
       publicClient.getLogs({ address: tokenAddress, event: transferEvent, args: { from: address }, fromBlock, toBlock: latestBlock }),
