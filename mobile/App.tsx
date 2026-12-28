@@ -9,7 +9,7 @@ import { appKit, appVersion, enabledNetworks, walletProjectIdConfigured } from '
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '');
 const SESSION_KEY = 'itcoin.session.token';
-const TARGET_CHAIN_ID = Number(process.env.EXPO_PUBLIC_IT_CHAIN_ID || 11155111);
+const TARGET_CHAIN_ID = 84532;
 
 type Status = { ok?: boolean; chainId?: number; services?: Record<string, boolean> };
 type AuthResponse = { token: string; expiresAt: string; address: string };
@@ -46,7 +46,7 @@ function AppContent() {
       return;
     }
     if (chainId !== String(TARGET_CHAIN_ID)) {
-      setAuthState(`Unsupported chain. Switch to ${TARGET_CHAIN_ID === 11155111 ? 'Sepolia' : `chain ${TARGET_CHAIN_ID}`} before signing.`);
+      setAuthState('Unsupported chain. Switch to Base Sepolia before signing.');
       return;
     }
     setAuthState('Wallet connected. Sign the server nonce to create a session.');
@@ -54,7 +54,7 @@ function AppContent() {
 
   const authenticate = async () => {
     if (!API_URL || !address || !provider || chainId !== String(TARGET_CHAIN_ID)) {
-      setError('Wallet, API, and supported chain are required before authentication.');
+      setError('Wallet, API, and Base Sepolia are required before authentication.');
       return;
     }
     setSigning(true);
@@ -91,7 +91,7 @@ function AppContent() {
     <View style={styles.container}>
       <Text style={styles.eyebrow}>IT COIN MOBILE · v{appVersion}</Text>
       <Text style={styles.title}>Wallet-first access to the IT Coin platform.</Text>
-      <Text style={styles.copy}>The Expo client shares the production relayer, market data, authentication, PayPal, and automation APIs with the PWA.</Text>
+      <Text style={styles.copy}>The Expo client connects to the shared testnet API for authentication and account services.</Text>
       <View style={styles.card}>
         <Text style={styles.label}>API status</Text>
         {!status && !error && <ActivityIndicator color="#a78bfa" />}
@@ -103,11 +103,11 @@ function AppContent() {
         {!walletProjectIdConfigured ? <Text style={styles.warn}>Add EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID to enable native pairing.</Text> : <>
           <AppKitButton label="Connect wallet" />
           <Text style={styles.copySmall}>{isConnected && address ? `${address.slice(0, 8)}…${address.slice(-6)} · ${chainId || 'unknown chain'}` : 'No wallet connected.'}</Text>
-          {isConnected && chainId !== String(TARGET_CHAIN_ID) && <Pressable style={styles.secondaryButton} onPress={() => void switchNetwork(`eip155:${TARGET_CHAIN_ID}`)}><Text style={styles.secondaryText}>Switch to supported chain</Text></Pressable>}
+          {isConnected && chainId !== String(TARGET_CHAIN_ID) && <Pressable style={styles.secondaryButton} onPress={() => void switchNetwork('eip155:84532')}><Text style={styles.secondaryText}>Switch to Base Sepolia</Text></Pressable>}
           {isConnected && <Pressable style={styles.button} disabled={signing || chainId !== String(TARGET_CHAIN_ID)} onPress={() => void authenticate()}><Text style={styles.buttonText}>{signing ? 'Waiting for signature…' : 'Sign in with wallet'}</Text></Pressable>}
           {isConnected && <Pressable style={styles.secondaryButton} onPress={() => void disconnect()}><Text style={styles.secondaryText}>Disconnect</Text></Pressable>}
           <Text style={styles.copySmall}>{authState}</Text>
-          <Text style={styles.copySmall}>Enabled networks: {enabledNetworks.map((network) => network.name).join(', ')}. Private keys and seed phrases never enter this app.</Text>
+          <Text style={styles.copySmall}>Enabled network: {enabledNetworks[0]?.name || 'Base Sepolia'}. Private keys and seed phrases never enter this app.</Text>
         </>}
       </View>
       {process.env.EXPO_PUBLIC_WEB_APP_URL && <Pressable style={styles.button} onPress={openWebApp}><Text style={styles.buttonText}>Open web app</Text></Pressable>}
