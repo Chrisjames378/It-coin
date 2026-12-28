@@ -33,13 +33,21 @@ body::after {
   box-shadow: 0 14px 46px rgba(0, 0, 0, .24);
   backdrop-filter: blur(22px) saturate(145%);
 }
+.it-site-header > div { max-width: 82rem; }
 .it-primary-nav {
   scrollbar-width: none;
   overscroll-behavior-inline: contain;
   mask-image: linear-gradient(to right, transparent, black 12px, black calc(100% - 20px), transparent);
+  scroll-snap-type: x proximity;
 }
 .it-primary-nav::-webkit-scrollbar { display: none; }
-.it-nav-item { min-height: 42px; position: relative; }
+.it-nav-item {
+  min-height: 42px;
+  position: relative;
+  scroll-snap-align: start;
+  transition: color .18s ease, border-color .18s ease, background .18s ease, transform .18s ease;
+}
+.it-nav-item:hover { transform: translateY(-1px); }
 .it-nav-item[aria-current="page"] {
   color: var(--it-mint);
   border-color: var(--it-border-active);
