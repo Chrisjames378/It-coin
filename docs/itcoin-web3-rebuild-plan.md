@@ -128,6 +128,16 @@ The current demo includes local/sample portfolio and Treasury values and a sampl
 - No sample balance, sample IT-Coin price, or preview trade may be presented as confirmed on-chain data.
 - Mainnet and real-fund actions remain disabled throughout testnet acceptance.
 
+## Implemented safety foundation on the rebuild branch
+
+- Base Sepolia (84532) is the default web and mobile development network.
+- The relayer now hard-fails startup on any chain ID other than Base Sepolia.
+- Web token and market reads are disabled when configured for a non-Base-Sepolia chain.
+- The backend no longer creates a Treasury signer from a server private key.
+- Treasury status reads only a public `IT_TREASURY_ADDRESS`; signing is explicitly disabled.
+- The legacy server-side Treasury distribution endpoint is locked (HTTP 423).
+- PayPal activation/payment webhooks pause token fulfillment with HTTP 503 until an owner-signed payout workflow is implemented; payment events are not marked processed before fulfillment can occur.
+
 ## Current release status
 
-This document records the approved direction; it does not claim that Base Sepolia contracts have been deployed, that a Revolt server or bot has been created, or that the application is already operating with real assets. Those require subsequent implementation, owner-side account setup where necessary, test evidence, and explicit production approval.
+This document records the approved direction and the first safety implementation; it does not claim that Base Sepolia contracts have been deployed, that a Revolt server or bot has been created, or that the application is already operating with real assets. Those require subsequent implementation, owner-side account setup where necessary, test evidence, and explicit production approval.
