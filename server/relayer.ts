@@ -413,6 +413,58 @@ app.get('/api/chain/transfers', async (req, res) => {
 });
 
 
+
+app.get('/api/chain/indexed-transfers', async (req, res) => {
+  const parsed = z.object({
+    wallet: walletAddressSchema,
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  }).safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: 'A valid wallet address is required.' });
+  try {
+    const address = getAddress(parsed.data.wallet).toLowerCase();
+    const [events, state] = await Promise.all([
+      pool.query(
+        `select transaction_hash, log_index, block_number, block_hash, from_address, to_address,
+                amount_base_units::text as amount_base_units, finalized, indexed_at
+         from chain_transfer_events
+         where chain_id = $1 and token_address = $2 and (from_address = $3 or to_address = $3)
+         order by block_number desc, log_index desc limit $4`,
+        [chainId, tokenAddress.toLowerCase(), address, parsed.data.limit],
+      ),
+      pool.query(
+        'select last_scanned_block, last_error, updated_at from chain_indexer_state where chain_id = $1 and token_address = $2',
+        [chainId, tokenAddress.toLowerCase()],
+      ),
+    ]);
+    const transfers = events.rows.map((event) => ({
+      transactionHash: event.transaction_hash,
+      logIndex: event.log_index,
+      blockNumber: String(event.block_number),
+      blockHash: event.block_hash,
+      from: event.from_address,
+      to: event.to_address,
+      amount: formatUnits(BigInt(event.amount_base_units), 18),
+      finalized: event.finalized,
+      direction: event.to_address === address ? 'received' : 'sent',
+      indexedAt: event.indexed_at,
+      explorerUrl: `${process.env.IT_EXPLORER_URL || 'https://sepolia.basescan.org'}/tx/${event.transaction_hash}`,
+    }));
+    return res.json({
+      chainId,
+      tokenAddress,
+      wallet: address,
+      source: 'postgres-indexed-base-sepolia-transfer-events',
+      cursorBlock: state.rows[0] ? String(state.rows[0].last_scanned_block) : null,
+      indexerError: state.rows[0]?.last_error || null,
+      indexerUpdatedAt: state.rows[0]?.updated_at || null,
+      transfers,
+      updatedAt: Date.now(),
+    });
+  } catch (error) {
+    return res.status(503).json({ error: error instanceof Error ? error.message : 'Indexed transfer history unavailable.' });
+  }
+});
+
 app.get('/api/chain/indexer-status', async (_req, res) => {
   try {
     const state = await pool.query(
