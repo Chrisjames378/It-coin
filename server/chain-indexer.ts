@@ -35,7 +35,7 @@ export function startChainIndexer() {
   const tick = async () => {
     if (stopped || running) return;
     running = true;
-    let db;
+    let db: Awaited<ReturnType<typeof pool.connect>>;
     try {
       db = await pool.connect();
     } catch (error) {
