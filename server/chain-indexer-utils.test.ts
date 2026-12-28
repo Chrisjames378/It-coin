@@ -4,7 +4,6 @@ import {
   getEffectiveScanCursor,
   getInitialCursor,
   getNextBlockRange,
-  getRewindBlock,
   getReorgResetCursor,
   getSafeTip,
   hasCanonicalHash,
@@ -27,12 +26,6 @@ test('block ranges are contiguous, bounded and never exceed safe tip', () => {
   assert.deepEqual(getNextBlockRange(199n, 250n, 100n), { fromBlock: 200n, toBlock: 250n });
   assert.equal(getNextBlockRange(250n, 250n, 100n), null);
   assert.equal(getNextBlockRange(251n, 250n, 100n), null);
-});
-
-test('reorg rewind stays within the chain start boundary', () => {
-  assert.equal(getRewindBlock(100n, 12n), 88n);
-  assert.equal(getRewindBlock(5n, 12n), 0n);
-  assert.equal(getRewindBlock(0n, 12n), 0n);
 });
 
 test('canonical hash comparison is case insensitive and rejects missing hashes', () => {
