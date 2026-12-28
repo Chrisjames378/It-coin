@@ -40,7 +40,7 @@ export function formatRevoltWalletLinkMessage(challenge: RevoltWalletLinkChallen
     `Expires At: ${new Date(challenge.expiresAt * 1000).toISOString()}`,
     '',
     'Signing this message does not authorize a token transfer or Treasury transaction.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 export async function verifyRevoltWalletLinkSignature(
