@@ -31,6 +31,8 @@ const tokenAddress = getAddress(required('IT_TOKEN_ADDRESS'));
 const spenderAddress = getAddress(required('IT_PERMIT_SPENDER'));
 const relayerKey = required('RELAYER_PRIVATE_KEY') as Hex;
 const relayer = privateKeyToAccount(relayerKey);
+const treasuryAddressValue = process.env.IT_TREASURY_ADDRESS?.trim();
+const treasuryAddress: Address | null = treasuryAddressValue ? getAddress(treasuryAddressValue) : null;
 const chain = defineChain({ id: chainId, name: process.env.IT_CHAIN_NAME || `IT Coin Chain ${chainId}`, nativeCurrency: { name: process.env.IT_NATIVE_NAME || 'Native', symbol: process.env.IT_NATIVE_SYMBOL || 'NATIVE', decimals: 18 }, rpcUrls: { default: { http: [required('IT_RPC_URL')] } }, blockExplorers: { default: { name: 'Explorer', url: process.env.IT_EXPLORER_URL || '' } } });
 const publicClient = createPublicClient({ chain, transport: http(required('IT_RPC_URL')) });
 const walletClient = createWalletClient({ account: relayer, chain, transport: http(required('IT_RPC_URL')) });
@@ -340,7 +342,7 @@ app.get('/api/auth/me', async (req, res) => {
   return res.json({ address: getAddress(address), expiresAt: result.rows[0].expires_at });
 });
 
-app.get('/api/config/public', (_req, res) => res.json({ chainId, tokenAddress, spenderAddress, treasuryAddress: treasuryAccount?.address || null, explorerUrl: process.env.IT_EXPLORER_URL || null, features: { market: true, dex: true, dexQuotes: Boolean(process.env.DEX_QUOTE_API_URL), auth: Boolean(process.env.AUTH_SESSION_SECRET), paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAccount), ai: Boolean(ai), automations: Boolean(process.env.AUTOMATION_ADMIN_TOKEN), permits: true } }));
+app.get('/api/config/public', (_req, res) => res.json({ chainId, tokenAddress, spenderAddress, treasuryAddress, explorerUrl: process.env.IT_EXPLORER_URL || null, features: { market: true, dex: true, dexQuotes: Boolean(process.env.DEX_QUOTE_API_URL), auth: Boolean(process.env.AUTH_SESSION_SECRET), paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAddress), treasurySigning: false, ai: Boolean(ai), automations: Boolean(process.env.AUTOMATION_ADMIN_TOKEN), permits: true } }));
 
 app.get('/api/dex/quote', async (req, res) => {
   const parsed = dexQuoteSchema.safeParse({
@@ -388,21 +390,21 @@ app.get('/api/market/it', async (_req, res) => {
 
 app.get('/api/status', async (_req, res) => {
   const [redisResult, databaseResult, rpcResult] = await Promise.allSettled([redis.ping(), pool.query('select 1'), publicClient.getBlockNumber()]);
-  const services = { redis: redisResult.status === 'fulfilled', database: databaseResult.status === 'fulfilled', rpc: rpcResult.status === 'fulfilled', ai: Boolean(ai), automations: Boolean(ai && process.env.AUTOMATION_ADMIN_TOKEN), paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAccount) };
+  const services = { redis: redisResult.status === 'fulfilled', database: databaseResult.status === 'fulfilled', rpc: rpcResult.status === 'fulfilled', ai: Boolean(ai), automations: Boolean(ai && process.env.AUTOMATION_ADMIN_TOKEN), paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAddress), treasuryServerSigning: false };
   const ok = services.redis && services.database && services.rpc;
   return res.status(ok ? 200 : 503).json({ ok, chainId, updatedAt: Date.now(), services });
 });
 
 app.get('/api/treasury/status', async (_req, res) => {
-  if (!treasuryAccount) return res.status(503).json({ configured: false, error: 'Treasury wallet is not configured.' });
+  if (!treasuryAddress) return res.status(503).json({ configured: false, custody: 'external-hardware-wallet', signingEnabled: false, error: 'Set the public IT_TREASURY_ADDRESS to enable read-only Treasury balance monitoring.' });
   try {
     const [tokenBalance, nativeBalance] = await Promise.all([
-      publicClient.readContract({ address: tokenAddress, abi: balanceOfAbi, functionName: 'balanceOf', args: [treasuryAccount.address], authorizationList: undefined }),
-      publicClient.getBalance({ address: treasuryAccount.address }),
+      publicClient.readContract({ address: tokenAddress, abi: balanceOfAbi, functionName: 'balanceOf', args: [treasuryAddress] }),
+      publicClient.getBalance({ address: treasuryAddress }),
     ]);
-    return res.json({ configured: true, address: treasuryAccount.address, chainId, tokenAddress, itBalance: formatUnits(tokenBalance, 18), nativeBalance: formatUnits(nativeBalance, 18), updatedAt: Date.now() });
+    return res.json({ configured: true, custody: 'external-hardware-wallet', signingEnabled: false, address: treasuryAddress, chainId, tokenAddress, itBalance: formatUnits(tokenBalance, 18), nativeBalance: formatUnits(nativeBalance, 18), updatedAt: Date.now() });
   } catch (error) {
-    return res.status(502).json({ configured: true, error: error instanceof Error ? error.message : 'Treasury status unavailable.' });
+    return res.status(502).json({ configured: true, custody: 'external-hardware-wallet', signingEnabled: false, error: error instanceof Error ? error.message : 'Treasury status unavailable.' });
   }
 });
 
