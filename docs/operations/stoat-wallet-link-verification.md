@@ -52,3 +52,19 @@ Expired challenges and consumed challenges are eligible for deletion after a 24-
 
 
 Challenge issuance is also rate-limited in PostgreSQL: at most five unconsumed, unexpired challenges per Stoat identity or wallet during a rolling 15-minute window. Transaction-scoped advisory locks serialize issuance for the same identity and wallet, preventing concurrent requests from bypassing the limit. Challenge creation therefore requires a caller-owned transaction, just like the consume helper.
+
+
+## Read-only token-holder verification foundation
+
+The `server/stoat-holder-verification.ts` module now looks up an existing verified Stoat wallet link and reads that wallet's ERC-20 `balanceOf` on Base Sepolia only. It returns the linked wallet, chain ID, and raw integer balance. It does not submit transactions or contact Stoat to assign roles.
+
+`evaluateStoatHolderEligibility` compares the returned balance against a configured minimum expressed in raw ERC-20 base units. Integer arithmetic is used (no floating-point conversion), and an unlinked wallet, malformed threshold, or balance below threshold cannot qualify. The threshold decision is only an eligibility result: a trusted Stoat identity adapter, role configuration, permission review, and role reconciliation worker are still required before any server can add or remove a Stoat role.
+
+Run the focused checks with:
+
+```bash
+npm run test:stoat-holder
+npm run lint
+```
+
+CI runs the focused holder tests alongside the wallet-link tests. Current tests use mocked database and RPC clients; they do not prove a live token contract, deployed Base Sepolia token, or live Stoat server integration.
