@@ -62,7 +62,7 @@ export async function verifyRevoltWalletLinkSignature(
   }
 }
 
-export async function createRevoltWalletLinkChallenge(
+/** Create inside a caller-owned transaction; issuance is limited to five active challenges per user or wallet per 15 minutes. */\nexport async function createRevoltWalletLinkChallenge(
   client: PoolClient,
   input: { domain: string; revoltUserId: string; walletAddress: string },
   nowSeconds = Math.floor(Date.now() / 1000),
@@ -79,6 +79,28 @@ export async function createRevoltWalletLinkChallenge(
   formatRevoltWalletLinkMessage(challenge);
   if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > 600) {
     throw new Error('Wallet-link challenge lifetime must be between 60 and 600 seconds.');
+  }
+  // The caller must keep challenge creation inside a transaction so these
+  // advisory locks serialize concurrent challenge issuance for this identity.
+  await client.query(
+    `select pg_advisory_xact_lock(hashtextextended('stoat-wallet-user:' || $1, 0))`,
+    [challenge.revoltUserId],
+  );
+  await client.query(
+    `select pg_advisory_xact_lock(hashtextextended('stoat-wallet-address:' || $1, 0))`,
+    [challenge.walletAddress.toLowerCase()],
+  );
+  const recent = await client.query(
+    `select count(*)::int as count
+       from stoat_wallet_link_challenges
+      where consumed_at is null
+        and expires_at > to_timestamp($3)
+        and issued_at > to_timestamp($3) - interval '15 minutes'
+        and (stoat_user_id = $1 or wallet_address = $2)`,
+    [challenge.revoltUserId, challenge.walletAddress.toLowerCase(), nowSeconds],
+  );
+  if (recent.rows[0].count >= 5) {
+    throw new Error('Too many pending wallet-link challenges. Try again later.');
   }
   await client.query(
     `insert into stoat_wallet_link_challenges
