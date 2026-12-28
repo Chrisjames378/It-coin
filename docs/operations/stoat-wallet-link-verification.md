@@ -134,3 +134,14 @@ The `server/stoat-wallet-command-handler.ts` module connects the gateway worker'
 - `!itcoin holder` performs a Base Sepolia-only, read-only balance check and reports the result. It does not grant or revoke roles.
 
 The outbound reply transport is injected and is not yet wired to a live Stoat REST client. The handler is not started by the relayer automatically. Before live activation, configure the gateway secret and IDs privately, implement and test the provider-specific outbound message API, add durable command rate limiting, and connect the wallet-link page's authenticated signature submission endpoint. The handler never accepts a Stoat identity from message text and never requests a private key or seed phrase.
+
+## Browser wallet-signing flow
+
+1. Connect the user's EVM wallet in the IT-Coin app and switch it to Base Sepolia (84532).
+2. In the configured Stoat server, run `!itcoin link 0xYourWalletAddress`. The command handler derives the Stoat user ID from the authenticated gateway event and creates a short-lived challenge in PostgreSQL.
+3. Copy the complete challenge message returned by the bot into the Stoat account link section of the wallet modal.
+4. The browser extracts only the nonce for submission, asks the wallet to sign the exact pasted message with `personal_sign`, then posts the nonce and signature to `POST /api/stoat/wallet-link/submit`.
+5. The API loads the challenge by SHA-256 nonce hash, locks the pending row, reconstructs the canonical message from stored values, verifies the signature, and atomically consumes the challenge and writes the wallet link.
+
+Never paste a private key or seed phrase. This is a message signature, not a transaction. A successful link does not grant holder roles, transfer tokens, authorize a Treasury operation, or prove that the live Stoat gateway/provider has been configured. The browser UI requires the relayer URL to be configured; without it, the feature reports that the service is unavailable rather than simulating success.
+
