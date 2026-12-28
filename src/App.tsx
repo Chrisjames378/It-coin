@@ -43,32 +43,29 @@ const PUBLIC_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) || 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<TabType>('exchange');
   const [selectedSymbol, setSelectedSymbol] = useState<string>('IT');
-  const [userUSD, setUserUSD] = useState<number>(10000.00);
+  const [userUSD, setUserUSD] = useState<number>(0);
   const [audioEnabled, setAudioEnabled] = useState<boolean>(true);
 
   // Protocol Treasury & Monetization State
   const [treasury, setTreasury] = useState<EcosystemTreasury>({
     deploymentFeeUSD: 25.00,
     tradingFeePct: 0.5,
-    accumulatedFeesUSD: 185.50,
-    accumulatedFeesIT: 420.00,
-    totalCoinsCreated: 4,
-    autoCreationEnabled: true,
+    accumulatedFeesUSD: 0,
+    accumulatedFeesIT: 0,
+    totalCoinsCreated: 0,
+    autoCreationEnabled: false,
   });
 
   // Market data: IT is the protocol token; the other markets use live CoinGecko quotes.
   const [coins, setCoins] = useState<Coin[]>([
-    { symbol: 'IT', name: 'IT Coin', price: 6.66, change24h: 0, high24h: 6.66, low24h: 6.66, mcap: 66600000, holders: 1420, supply: 10000000, history: [6.42, 6.5, 6.58, 6.63, 6.66], volume: 124500, lore: 'Community protocol token. Live contract data is required before mainnet trading.', isLive: false },
+    { symbol: 'IT', name: 'IT Coin', price: 0, change24h: 0, high24h: 0, low24h: 0, mcap: 0, holders: 0, supply: 0, history: [], volume: 0, lore: 'Token data will appear after a verified Base Sepolia deployment and a live market exists.', isLive: false },
     { symbol: 'BTC', name: 'Bitcoin', price: 0, change24h: 0, high24h: 0, low24h: 0, mcap: 0, holders: 0, supply: 21000000, history: [], volume: 0, lore: 'Bitcoin market reference', coingeckoId: 'bitcoin', isLive: true },
     { symbol: 'ETH', name: 'Ethereum', price: 0, change24h: 0, high24h: 0, low24h: 0, mcap: 0, holders: 0, supply: 120000000, history: [], volume: 0, lore: 'Ethereum market reference', coingeckoId: 'ethereum', isLive: true },
     { symbol: 'SOL', name: 'Solana', price: 0, change24h: 0, high24h: 0, low24h: 0, mcap: 0, holders: 0, supply: 600000000, history: [], volume: 0, lore: 'Solana market reference', coingeckoId: 'solana', isLive: true },
   ]);
 
   // Portfolio Holdings
-  const [portfolio, setPortfolio] = useState<Record<string, PortfolioHolding>>({
-    IT: { amount: 1500 },
-    GEORGIE: { amount: 300 },
-  });
+  const [portfolio, setPortfolio] = useState<Record<string, PortfolioHolding>>({});
 
   // Staking Vaults
   const [stakingData, setStakingData] = useState<{ IT: StakingPool; USD: StakingPool }>({
@@ -237,7 +234,7 @@ export default function App() {
 
   // Total Volume & IT Price
   const totalVolume = coins.reduce((acc, c) => acc + c.volume, 0);
-  const activeCoinPrice = coins.find((c) => c.symbol === 'IT')?.price || 6.66;
+  const activeCoinPrice = coins.find((c) => c.symbol === 'IT')?.price || 0;
 
   // Trade Execution with Protocol Royalty Cut
   const handleExecuteTrade = (
@@ -264,15 +261,7 @@ export default function App() {
       return;
     }
 
-    // Protocol Swap Royalty Cut
-    const tradeValueUSD = mode === 'buy' ? amount : amount * coin.price;
-    const protocolCutUSD = tradeValueUSD * (treasury.tradingFeePct / 100);
-
-    // Collect Royalty into Treasury
-    setTreasury((prev) => ({
-      ...prev,
-      accumulatedFeesUSD: prev.accumulatedFeesUSD + protocolCutUSD,
-    }));
+    // Local trade previews do not collect real protocol fees.
 
     if (mode === 'buy') {
       if (userUSD < amount) {
@@ -289,7 +278,7 @@ export default function App() {
 
       playTradeChime();
       showToast(
-        `Bought ${tokensBought.toFixed(2)} $${coinSymbol}! (Protocol Royalty: +$${protocolCutUSD.toFixed(2)} USD added to Treasury)`,
+        `Preview: ${tokensBought.toFixed(2)} ${coinSymbol} calculated. No on-chain trade or Treasury fee was collected.`,
         "success"
       );
     } else {
@@ -309,7 +298,7 @@ export default function App() {
 
       playTradeChime();
       showToast(
-        `Sold ${amount.toFixed(2)} $${coinSymbol} for $${usdGained.toFixed(2)} USD! (Protocol Royalty: +$${protocolCutUSD.toFixed(2)} USD added to Treasury)`,
+        `Preview: ${amount.toFixed(2)} ${coinSymbol} calculated at ${usdGained.toFixed(2)}. No on-chain trade or Treasury fee was collected.`,
         "success"
       );
     }
@@ -323,6 +312,8 @@ export default function App() {
     price: number,
     lore: string
   ) => {
+    showToast('Token deployment is preview-only. A verified Base Sepolia deployment and hardware-wallet signature flow are required before any token can be created.', 'info');
+    return;
     if (coins.some((c) => c.symbol === symbol)) {
       showToast(`Token symbol $${symbol} already exists! Please choose a unique ticker.`, "error");
       return;
@@ -383,22 +374,9 @@ export default function App() {
     showToast("Ecosystem Monetization settings updated successfully!", "success");
   };
 
-  // Claim Treasury Revenue to User Wallet
+  // Treasury payouts are disabled until a connected hardware wallet signs them.
   const handleClaimTreasuryRevenue = () => {
-    const totalUSDToClaim = treasury.accumulatedFeesUSD + treasury.accumulatedFeesIT * activeCoinPrice;
-    if (totalUSDToClaim <= 0) {
-      showToast("No accumulated protocol earnings to claim right now.", "error");
-      return;
-    }
-
-    setUserUSD((prev) => prev + totalUSDToClaim);
-    setTreasury((prev) => ({
-      ...prev,
-      accumulatedFeesUSD: 0,
-      accumulatedFeesIT: 0,
-    }));
-
-    showToast(`Claimed $${totalUSDToClaim.toFixed(2)} USD in protocol earnings directly to your wallet! 🎉`, "success");
+    showToast('Treasury payouts are not enabled yet. Real payouts will require an explicit signature from your connected hardware wallet.', 'info');
   };
 
   // Staking Handlers
