@@ -17,7 +17,7 @@ test('safe tip never advances beyond configured confirmations', () => {
 
 test('initial cursor starts immediately before the first block to scan', () => {
   assert.equal(getInitialCursor(500n, 900n), 499n);
-  assert.equal(getInitialCursor(0n, 5000n), 3000n);
+  assert.equal(getInitialCursor(0n, 5000n), 2999n);
   assert.equal(getInitialCursor(0n, 100n), 0n);
 });
 
