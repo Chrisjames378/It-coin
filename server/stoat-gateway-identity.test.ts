@@ -40,7 +40,7 @@ test('rejects unauthenticated, bot-authored, malformed and unmapped messages', (
   assert.equal(stoatMessagePrincipal(true, { ...message, author: 'bot1' }, index, 'bot1'), null);
   assert.equal(stoatMessagePrincipal(true, { ...message, author: '../bad' }, index, 'bot1'), null);
   assert.equal(stoatMessagePrincipal(true, { ...message, channel: 'unknown' }, index, 'bot1'), null);
-  assert.equal(stoatMessagePrincipal(true, { type: 'MessageUpdate', ...message }, index, 'bot1'), null);
+  assert.equal(stoatMessagePrincipal(true, { ...message, type: 'MessageUpdate' }, index, 'bot1'), null);
 });
 
 test('flattens Bulk events and ignores malformed wrappers', () => {
