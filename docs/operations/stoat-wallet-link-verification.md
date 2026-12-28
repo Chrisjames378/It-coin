@@ -1,0 +1,33 @@
+# Stoat wallet-link verification
+
+## Implemented foundation
+
+The server-side `revolt-wallet-link` module creates a canonical signed-message payload and verifies an EVM wallet signature for a specific Stoat user ID. The signed payload binds:
+
+- The configured application domain.
+- The exact Stoat user ID.
+- The wallet address.
+- Base Sepolia chain ID `84532`.
+- A 256-bit nonce.
+- Issued-at and expiry timestamps.
+
+The verifier rejects malformed signatures, invalid domains, unsupported chain IDs, altered identities/nonces, and challenges outside their time window. The signed message explicitly states that signing does not authorize token transfers or Treasury actions.
+
+## Required before enabling inbound linking
+
+This module is a cryptographic verification primitive, not a complete account-linking endpoint. Do not expose wallet linking as active until the following server workflow is implemented and tested:
+
+1. Authenticate the Stoat account through a trusted Stoat bot/API interaction; never accept a user ID supplied only by an unauthenticated browser.
+2. Generate the nonce with a cryptographically secure random source on the server.
+3. Persist a hash of the challenge nonce with the Stoat user ID, wallet address, expiry, and unused status.
+4. Return the challenge message to the authenticated Stoat user.
+5. Verify the wallet signature against the persisted challenge.
+6. Atomically consume the nonce exactly once and create the unique wallet-to-Stoat link in one database transaction. Concurrent submissions must not create duplicate links.
+7. Require a fresh challenge to change or unlink an identity, and record an auditable event.
+8. Never grant privileged roles, Treasury permissions, token balances, or payout rights merely because a wallet was linked.
+
+The existing bot token must remain server-side. Do not place bot tokens, private keys, seed phrases, or signing credentials in the frontend, repository, logs, or chat.
+
+## Test status
+
+The unit tests sign messages with a disposable local test key and verify identity, nonce, chain, and expiry binding. They do not contact Stoat, Base Sepolia, a live wallet, or production infrastructure. Database-backed one-time challenge consumption and live Stoat identity authentication remain outstanding.
