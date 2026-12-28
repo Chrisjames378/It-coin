@@ -116,3 +116,10 @@ The worker sends Ping frames every 20 seconds after Ready, rejects a Ready paylo
 Configuration is intentionally not wired into the running relayer yet. Before enabling it, the operator must configure the correct Events WSS URL, bot token in secret storage, bot user ID, server ID, and a reviewed message-command handler. The worker does not itself create wallet links, grant roles, or authorize token actions.
 
 Focused tests use a fake socket and cover authentication sequencing, message gating, server allow-listing, secure URL validation, and shutdown. They do not prove connectivity to a live Stoat server.
+
+
+## Stoat command parsing boundary
+
+The `server/stoat-wallet-commands.ts` module recognizes only three exact command forms: wallet-link challenge request, read-only holder status, and help. Wallet addresses are checksummed and the zero address is rejected. Unknown, malformed, oversized, or extra-argument messages are ignored.
+
+The parser is intentionally side-effect free. The gateway application handler must first obtain the actor/server principal from the authenticated gateway worker, confirm the configured server, and apply per-user rate limits. A future command handler may then create a challenge bound to that authenticated Stoat user. It must never accept a Stoat user ID from command text and must never request private keys or seed phrases. Holder status remains read-only; this command parser does not grant or revoke roles.
