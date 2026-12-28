@@ -123,3 +123,18 @@ create index if not exists chain_transfer_events_from_block_idx
 
 create index if not exists chain_transfer_events_to_block_idx
   on chain_transfer_events (chain_id, token_address, to_address, block_number desc);
+
+
+-- Outbound Revolt bot notifications. Message bodies and bot tokens are never persisted.
+create table if not exists revolt_notification_events (
+  event_id text primary key,
+  event_type text not null,
+  status text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  provider_message_id text,
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists revolt_notification_events_created_idx
+  on revolt_notification_events (created_at desc);
