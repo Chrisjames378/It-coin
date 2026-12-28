@@ -132,31 +132,44 @@ function requireAutomationAdmin(req: Request, res: Response) {
   return true;
 }
 
-function sessionToken(address: Address, expiresAt: number) {
+function sessionToken(address: Address, expiresAt: number, sessionId: string) {
   const secret = process.env.AUTH_SESSION_SECRET;
   if (!secret) throw new Error('AUTH_SESSION_SECRET is not configured.');
-  const payload = Buffer.from(JSON.stringify({ sub: address.toLowerCase(), exp: expiresAt })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ sub: address.toLowerCase(), exp: expiresAt, jti: sessionId })).toString('base64url');
   const signature = createHmac('sha256', secret).update(payload).digest('base64url');
   return `${payload}.${signature}`;
 }
 
-function readSessionToken(value: string | undefined) {
+function readSessionToken(value: string | undefined): { sub: string; exp: number; jti: string } | null {
   const secret = process.env.AUTH_SESSION_SECRET;
   if (!secret || !value?.startsWith('Bearer ')) return null;
-  const [payload, signature] = value.slice(7).split('.');
-  if (!payload || !signature) return null;
+  const parts = value.slice(7).split('.');
+  if (parts.length !== 2) return null;
+  const [payload, signature] = parts;
+  if (!payload || !signature || !/^[A-Za-z0-9_-]+$/.test(payload) || !/^[A-Za-z0-9_-]+$/.test(signature)) return null;
   const expected = createHmac('sha256', secret).update(payload).digest('base64url');
   if (signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub?: string; exp?: number };
-    return parsed.sub && parsed.exp && parsed.exp > Math.floor(Date.now() / 1000) ? parsed : null;
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub?: unknown; exp?: unknown; jti?: unknown };
+    if (typeof parsed.sub !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(parsed.sub)) return null;
+    if (typeof parsed.exp !== 'number' || !Number.isSafeInteger(parsed.exp) || parsed.exp <= Math.floor(Date.now() / 1000)) return null;
+    if (typeof parsed.jti !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parsed.jti)) return null;
+    return { sub: parsed.sub, exp: parsed.exp, jti: parsed.jti };
   } catch { return null; }
 }
 
-function requireWalletSession(req: Request, res: Response) {
+async function requireWalletSession(req: Request, res: Response) {
   const session = readSessionToken(req.header('authorization'));
-  if (!session?.sub) {
+  if (!session) {
     res.status(401).json({ error: 'Valid wallet session required.' });
+    return null;
+  }
+  const active = await pool.query(
+    'select 1 from auth_sessions where session_id = $1 and address = $2 and revoked_at is null and expires_at > now()',
+    [session.jti, session.sub.toLowerCase()],
+  );
+  if (!active.rowCount) {
+    res.status(401).json({ error: 'Wallet session is no longer active.' });
     return null;
   }
   return getAddress(session.sub);
@@ -347,8 +360,8 @@ app.post('/api/auth/verify', async (req, res) => {
   const valid = await verifyMessage({ address, message: nonceResult.rows[0].message, signature: parsed.data.signature as Hex });
   if (!valid) return res.status(401).json({ error: 'Wallet signature could not be verified.' });
   const expiresAt = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
-  const token = sessionToken(address, expiresAt);
   const sessionId = randomUUID();
+  const token = sessionToken(address, expiresAt, sessionId);
   await pool.query('insert into auth_sessions (session_id, address, expires_at) values ($1, $2, to_timestamp($3))', [sessionId, address.toLowerCase(), expiresAt]);
   return res.json({ token, tokenType: 'Bearer', address, expiresAt: new Date(expiresAt * 1000).toISOString() });
 });
@@ -358,7 +371,7 @@ app.get('/api/auth/me', async (req, res) => {
   if (!session) return res.status(401).json({ error: 'Valid wallet session required.' });
   const address = session.sub;
   if (!address) return res.status(401).json({ error: 'Wallet session is malformed.' });
-  const result = await pool.query('select address, expires_at from auth_sessions where address = $1 and revoked_at is null and expires_at > now() order by created_at desc limit 1', [address]);
+  const result = await pool.query('select address, expires_at from auth_sessions where session_id = $1 and address = $2 and revoked_at is null and expires_at > now()', [session.jti, address]);
   if (!result.rowCount) return res.status(401).json({ error: 'Wallet session is no longer active.' });
   return res.json({ address: getAddress(address), expiresAt: result.rows[0].expires_at });
 });
@@ -640,7 +653,7 @@ app.get('/api/treasury/status', async (req, res) => {
 });
 
 app.get('/api/paypal/subscription/:subscriptionId', async (req, res) => {
-  const sessionAddress = requireWalletSession(req, res);
+  const sessionAddress = await requireWalletSession(req, res);
   if (!sessionAddress) return;
   const result = await pool.query('select subscription_id, plan_id, wallet_address, status, tx_hash, error, created_at, updated_at from paypal_subscriptions where subscription_id = $1', [req.params.subscriptionId]);
   if (!result.rowCount) return res.status(404).json({ error: 'Subscription not found.' });
