@@ -62,7 +62,8 @@ export async function verifyRevoltWalletLinkSignature(
   }
 }
 
-/** Create inside a caller-owned transaction; issuance is limited to five active challenges per user or wallet per 15 minutes. */\nexport async function createRevoltWalletLinkChallenge(
+/** Create inside a caller-owned transaction; issuance is limited to five active challenges per user or wallet per 15 minutes. */
+export async function createRevoltWalletLinkChallenge(
   client: PoolClient,
   input: { domain: string; revoltUserId: string; walletAddress: string },
   nowSeconds = Math.floor(Date.now() / 1000),
