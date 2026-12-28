@@ -56,3 +56,29 @@ test('rejects invalid token inputs at creation', () => {
   assert.throws(() => createWalletSessionToken(address, expiry, 'bad-id', secret));
   assert.throws(() => createWalletSessionToken(address, expiry, sessionId, ''));
 });
+
+import { revokeWalletSession } from './wallet-session-revocation.js';
+
+test('revokes only the active session matching the signed ID and wallet', async () => {
+  const calls: Array<{ sql: string; values: unknown[] }> = [];
+  const revoked = await revokeWalletSession(async (sql, values) => {
+    calls.push({ sql, values });
+    return { rowCount: 1 };
+  }, { sub: address.toUpperCase().replace('0X', '0x'), jti: sessionId });
+
+  assert.equal(revoked, true);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /session_id = \\$1 and address = \\$2 and revoked_at is null/);
+  assert.deepEqual(calls[0].values, [sessionId, address]);
+});
+
+test('treats missing or previously revoked sessions as an idempotent logout', async () => {
+  let calls = 0;
+  const revoked = await revokeWalletSession(async () => {
+    calls += 1;
+    return { rowCount: 0 };
+  }, { sub: address, jti: sessionId });
+
+  assert.equal(revoked, false);
+  assert.equal(calls, 1);
+});
