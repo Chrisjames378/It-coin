@@ -25,7 +25,8 @@
     "test:stoat-commands": "node --import tsx --test server/stoat-wallet-commands.test.ts",
     "test:stoat-command-handler": "node --import tsx --test server/stoat-wallet-command-handler.test.ts",
     "test:stoat-rate-limit": "node --import tsx --test server/stoat-command-rate-limit.test.ts",
-    "test:stoat-reply": "node --import tsx --test server/stoat-rest-reply.test.ts"
+    "test:stoat-reply": "node --import tsx --test server/stoat-rest-reply.test.ts",
+    "test:stoat-integration": "node --import tsx --test server/stoat-gateway-integration.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
