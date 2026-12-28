@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  getEffectiveScanCursor,
   getInitialCursor,
   getNextBlockRange,
   getRewindBlock,
@@ -54,4 +55,11 @@ test('deep reorg recovery resets to the first configured index block', () => {
   assert.equal(getReorgResetCursor(500n, 0n), 0n);
   assert.equal(getReorgResetCursor(0n), 0n);
   assert.throws(() => getReorgResetCursor(-1n), /negative/);
+});
+
+test('effective scan cursor never scans below the configured start block', () => {
+  assert.equal(getEffectiveScanCursor(3000n, 5000n), 4999n);
+  assert.equal(getEffectiveScanCursor(6000n, 5000n), 6000n);
+  assert.equal(getEffectiveScanCursor(0n, 0n), 0n);
+  assert.throws(() => getEffectiveScanCursor(-1n, 10n), /negative/);
 });
