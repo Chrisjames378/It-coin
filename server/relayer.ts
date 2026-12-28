@@ -481,13 +481,18 @@ function requireRevoltAdmin(req: Request, res: Response) {
 }
 
 function revoltApiBase() {
-  const value = process.env.REVOLT_API_BASE || 'https://api.revolt.chat';
+  const value = process.env.REVOLT_API_BASE || 'https://stoat.chat/api';
   const url = new URL(value);
-  if (url.protocol !== 'https:') throw new Error('Revolt API base must use HTTPS.');
-  return url.toString().replace(/\/$/, '');
+  const allowedBase = (url.hostname === 'stoat.chat' && url.pathname === '/api')
+    || (url.hostname === 'api.revolt.chat' && url.pathname === '/')
+    || (url.hostname === 'app.revolt.chat' && url.pathname === '/api');
+  if (url.protocol !== 'https:' || !allowedBase || url.username || url.password || url.port || url.search || url.hash) {
+    throw new Error('Stoat API base must be an approved HTTPS Stoat/Revolt API endpoint.');
+  }
+  return `${url.origin}${url.pathname}`;
 }
 
-app.get('/api/revolt/status', async (req, res) => {
+app.get('/api/revolt/status', redisRateLimit, async (req, res) => {
   if (!requireRevoltAdmin(req, res)) return;
   const botToken = process.env.REVOLT_BOT_TOKEN;
   const channelId = process.env.REVOLT_ALERT_CHANNEL_ID;
