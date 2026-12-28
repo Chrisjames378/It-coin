@@ -66,8 +66,13 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
       return;
     }
     const nonceMatch = stoatChallenge.match(/^Nonce:\\s*([a-fA-F0-9]{64})\\s*$/m);
-    if (!nonceMatch) {
-      setStoatError('Paste the complete wallet-link message from the Stoat bot, including its Nonce line.');
+    const challengeWallet = stoatChallenge.match(/^Wallet:\\s*(0x[a-fA-F0-9]{40})\\s*$/m)?.[1];
+    if (!nonceMatch || !challengeWallet) {
+      setStoatError('Paste the complete wallet-link message from the Stoat bot, including its Wallet and Nonce lines.');
+      return;
+    }
+    if (challengeWallet.toLowerCase() !== address.toLowerCase()) {
+      setStoatError('The challenge wallet does not match the connected wallet. Request a new challenge for this address.');
       return;
     }
     try {
@@ -85,6 +90,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
       });
       const result = await response.json() as { linked?: boolean; error?: string; walletAddress?: string };
       if (!response.ok || !result.linked) throw new Error(result.error || 'Wallet-link verification failed.');
+      if (!result.walletAddress || result.walletAddress.toLowerCase() !== address.toLowerCase()) throw new Error('The server linked a different wallet address than the connected wallet.');
       setStoatStatus('linked');
       setStoatChallenge('');
       setStoatError(null);
