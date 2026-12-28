@@ -725,7 +725,7 @@ app.get('/api/ai/automations/:automationId/runs', async (req, res) => {
 });
 
 app.post('/api/paypal/link', redisRateLimit, async (req, res) => {
-  const sessionAddress = requireWalletSession(req, res);
+  const sessionAddress = await requireWalletSession(req, res);
   if (!sessionAddress) return;
   const parsed = paypalLinkSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid PayPal subscription link.' });
