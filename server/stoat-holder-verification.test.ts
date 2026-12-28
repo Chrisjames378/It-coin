@@ -135,3 +135,26 @@ test('rejects a zero linked wallet before making an RPC request', async () => {
   );
   assert.equal(deps.reads.length, 0);
 });
+
+
+test('malformed balances and non-integer thresholds never qualify', () => {
+  for (const balance of ['', '-1', '1.2', 'NaN']) {
+    assert.deepEqual(
+      evaluateStoatHolderEligibility({ linked: true, balance }, '1'),
+      { eligible: false, reason: 'below_threshold' },
+    );
+  }
+  for (const threshold of ['', '-1', '1.5', '0']) {
+    assert.deepEqual(
+      evaluateStoatHolderEligibility({ linked: true, balance: '999' }, threshold),
+      { eligible: false, reason: 'invalid_threshold' },
+    );
+  }
+});
+
+test('does not treat a linked snapshot without a valid balance as eligible', () => {
+  assert.deepEqual(
+    evaluateStoatHolderEligibility({ linked: true, balance: 'not-a-number' }, '1'),
+    { eligible: false, reason: 'below_threshold' },
+  );
+});
