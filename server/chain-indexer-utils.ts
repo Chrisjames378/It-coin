@@ -34,3 +34,9 @@ export function getReorgResetCursor(indexStartBlock: bigint, safeTip?: bigint): 
   const initial = indexStartBlock > 0n ? indexStartBlock - 1n : 0n;
   return safeTip !== undefined && initial > safeTip ? safeTip : initial;
 }
+
+export function getEffectiveScanCursor(persistedCursor: bigint, indexStartBlock: bigint): bigint {
+  if (persistedCursor < 0n || indexStartBlock < 0n) throw new Error('Indexer cursor cannot be negative.');
+  const minimumCursor = indexStartBlock > 0n ? indexStartBlock - 1n : 0n;
+  return persistedCursor > minimumCursor ? persistedCursor : minimumCursor;
+}
