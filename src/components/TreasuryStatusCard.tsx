@@ -19,7 +19,7 @@ type Transfer = {
   explorerUrl?: string;
 };
 
-export const TreasuryStatusCard: React.FC = () => {
+export const TreasuryStatusCard: React.FC<{ walletAddress?: string | null }> = ({ walletAddress }) => {
   const apiUrl = ((import.meta.env.VITE_API_URL as string | undefined) || (import.meta.env.VITE_RELAYER_URL as string | undefined) || '').replace(/\/$/, '');
   const [data, setData] = useState<TreasuryStatus | null>(null);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
@@ -33,7 +33,9 @@ export const TreasuryStatusCard: React.FC = () => {
 
     const poll = async () => {
       try {
-        const response = await fetch(`${apiUrl}/api/treasury/status`, { signal: AbortSignal.timeout(8000) });
+        const statusUrl = new URL(`${apiUrl}/api/treasury/status`);
+        if (walletAddress) statusUrl.searchParams.set('address', walletAddress);
+        const response = await fetch(statusUrl.toString(), { signal: AbortSignal.timeout(8000) });
         const body = await response.json() as TreasuryStatus;
         if (!response.ok) throw new Error(body.error || 'Treasury status unavailable.');
         if (cancelled) return;
@@ -68,7 +70,7 @@ export const TreasuryStatusCard: React.FC = () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [apiUrl]);
+  }, [apiUrl, walletAddress]);
 
   return (
     <section className="mt-4 rounded-2xl border border-amber-300/20 bg-amber-300/[0.05] p-4">
@@ -93,7 +95,7 @@ export const TreasuryStatusCard: React.FC = () => {
               <p className="mt-1 font-mono text-white">{Number(data.nativeBalance || 0).toFixed(5)} ETH</p>
             </div>
             <p className="col-span-2 break-all font-mono text-[11px] text-slate-500">Treasury wallet: {data.address || '—'}</p>
-            <p className="col-span-2 text-[11px] text-amber-100">Read-only monitoring. This application cannot sign or send Treasury transactions.</p>
+            <p className="col-span-2 text-[11px] text-amber-100">Read-only monitoring of the connected address. This application cannot sign or send Treasury transactions.</p>
           </div>
 
           <div className="mt-4 border-t border-amber-300/10 pt-3">
