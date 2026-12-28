@@ -254,13 +254,14 @@ test('HTTP-style nonce submission links only the identity stored with the challe
 });
 
 test('nonce submission rejects invalid signatures without consuming the challenge', { skip: !enabled }, async () => {
+  const isolatedWallet = privateKeyToAccount('0x3333333333333333333333333333333333333333333333333333333333333333');
   const userId = `${userPrefix}_http_bad_sig`;
   const client = await pool!.connect();
   let hash = '';
   try {
     await client.query('begin');
     const challenge = await createRevoltWalletLinkChallenge(client, {
-      domain, revoltUserId: userId, walletAddress: account.address,
+      domain, revoltUserId: userId, walletAddress: isolatedWallet.address,
     });
     hash = (await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex');
     nonceHashes.push(hash);
