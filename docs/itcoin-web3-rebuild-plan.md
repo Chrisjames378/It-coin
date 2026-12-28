@@ -182,3 +182,8 @@ This is a durable polling indexer with confirmation and cursor-based reorg recov
 ## Deep-reorganisation recovery correction
 
 The indexer now persists its configured starting block in `chain_indexer_state.index_start_block`. On a block-hash mismatch, it removes all indexed events after the block immediately before that start point and replays the entire configured indexing window. This avoids leaving orphaned transfer rows behind when a reorganisation is deeper than the previous fixed rewind distance. The schema includes an idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` migration for existing databases.
+
+
+## Stoat platform compatibility update
+
+Revolt has been rebranded as Stoat. The outbound bot integration now defaults to the current API root `https://stoat.chat/api`, retains only explicit legacy Revolt API hosts for compatibility, and rejects arbitrary API hosts to prevent bot-token exfiltration. The status endpoint is rate-limited, and the admin bearer secret is compared in constant time. API authentication uses the documented `X-Bot-Token` header.
