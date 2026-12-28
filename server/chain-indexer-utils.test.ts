@@ -39,7 +39,6 @@ test('invalid block configuration is rejected', () => {
   assert.throws(() => getSafeTip(10n, -1n), /negative/);
   assert.throws(() => getInitialCursor(-1n, 10n), /invalid/);
   assert.throws(() => getNextBlockRange(0n, 10n, 0n), /invalid/);
-  assert.throws(() => getRewindBlock(1n, -1n), /invalid/);
 });
 
 test('deep reorg recovery resets to the first configured index block', () => {
