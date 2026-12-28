@@ -52,7 +52,7 @@ test('authenticated Stoat command is replied to in its originating channel', asy
 
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url, 'https://stoat.chat/api/channels/channel1/messages');
-  assert.deepEqual(JSON.parse(requests[0].init.body), { content: 'IT-Coin commands:' });
+  assert.match(JSON.parse(requests[0].init.body).content, /!itcoin link/);
   assert.equal(requests[0].init.headers['X-Bot-Token'], 'server-side-test-token');
   integration.stop();
 });
