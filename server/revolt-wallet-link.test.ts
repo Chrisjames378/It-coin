@@ -39,7 +39,7 @@ test('signature cannot be reused for a different Stoat identity, wallet or nonce
 });
 
 test('malformed challenges and signatures are rejected', async () => {
-  assert.throws(() => formatRevoltWalletLinkMessage({ ...challenge, chainId: 1 }), /Base Sepolia/);
+  assert.throws(() => formatRevoltWalletLinkMessage({ ...challenge, chainId: 1 } as unknown as RevoltWalletLinkChallenge), /Base Sepolia/);
   assert.throws(() => formatRevoltWalletLinkMessage({ ...challenge, domain: 'https://evil.example' }), /domain/);
   assert.equal(await verifyRevoltWalletLinkSignature(challenge, 'not-a-signature', 1_800_000_100), false);
 });
