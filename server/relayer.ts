@@ -834,7 +834,7 @@ app.get('/api/permit/:requestId', async (req: Request, res: Response) => {
   return res.json(result.rows[0]);
 });
 
-const port = Number(process.env.RELAYER_PORT || 8787);
+const port = Number(process.env.PORT || process.env.RELAYER_PORT || 8787);
 ensureSchema().then(() => {
   chainIndexer = startChainIndexer();
   const server = app.listen(port, () => console.log(`IT Coin relayer listening on :${port}`));
