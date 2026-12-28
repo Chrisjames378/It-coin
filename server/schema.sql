@@ -142,3 +142,28 @@ create index if not exists revolt_notification_events_created_idx
 
 
 alter table chain_indexer_state add column if not exists index_start_block bigint not null default 0;
+
+
+-- Stoat wallet ownership challenges. Only nonce hashes are persisted.
+create table if not exists stoat_wallet_link_challenges (
+  nonce_hash text primary key check (nonce_hash ~ '^[a-f0-9]{64}$'),
+  stoat_user_id text not null,
+  wallet_address text not null,
+  domain text not null,
+  issued_at timestamptz not null,
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (expires_at > issued_at),
+  check (expires_at <= issued_at + interval '10 minutes')
+);
+
+create index if not exists stoat_wallet_link_challenges_expiry_idx
+  on stoat_wallet_link_challenges (expires_at);
+
+create table if not exists stoat_wallet_links (
+  stoat_user_id text primary key,
+  wallet_address text not null unique,
+  chain_id integer not null check (chain_id = 84532),
+  linked_at timestamptz not null default now()
+);
