@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import { createWalletSessionToken, verifyWalletSessionToken } from './wallet-session-token.js';
+import { revokeWalletSession } from './wallet-session-revocation.js';
 
 const secret = 'test-only-session-secret-with-sufficient-entropy';
 const address = '0x1234567890abcdef1234567890abcdef12345678';
@@ -57,7 +58,6 @@ test('rejects invalid token inputs at creation', () => {
   assert.throws(() => createWalletSessionToken(address, expiry, sessionId, ''));
 });
 
-import { revokeWalletSession } from './wallet-session-revocation.js';
 
 test('revokes only the active session matching the signed ID and wallet', async () => {
   const calls: Array<{ sql: string; values: unknown[] }> = [];
@@ -68,7 +68,7 @@ test('revokes only the active session matching the signed ID and wallet', async 
 
   assert.equal(revoked, true);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].sql, /session_id = \\$1 and address = \\$2 and revoked_at is null/);
+  assert.match(calls[0].sql, /session_id = \$1 and address = \$2 and revoked_at is null/);
   assert.deepEqual(calls[0].values, [sessionId, address]);
 });
 
