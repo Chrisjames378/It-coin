@@ -24,6 +24,7 @@ jobs:
       - run: npm run test:rpc
       - run: npm run test:auth
       - run: npm run test:revolt
+      - run: npm run test:revolt:db
       - run: npm run build
       - run: git diff --check
 
