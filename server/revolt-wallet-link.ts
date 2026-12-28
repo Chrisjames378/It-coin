@@ -214,3 +214,55 @@ export async function pruneRevoltWalletLinkChallenges(
   );
   return result.rowCount ?? 0;
 }
+
+
+/**
+ * Consume a challenge using only its public nonce and signature. The Stoat
+ * identity is recovered from the stored challenge, never accepted from the
+ * HTTP request. Row locking makes simultaneous submissions single-use.
+ */
+export async function submitRevoltWalletLinkSignature(
+  pool: Pool,
+  nonce: string,
+  signature: string,
+  nowSeconds = Math.floor(Date.now() / 1000),
+): Promise<{ linked: boolean; stoatUserId?: string; walletAddress?: string }> {
+  if (!noncePattern.test(nonce)) return { linked: false };
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const stored = await client.query(
+      `select stoat_user_id, wallet_address, domain, issued_at, expires_at
+         from stoat_wallet_link_challenges
+        where nonce_hash = $1 and consumed_at is null and expires_at > to_timestamp($2)
+        for update`,
+      [nonceHash(nonce), nowSeconds],
+    );
+    if (stored.rowCount !== 1) {
+      await client.query('rollback');
+      return { linked: false };
+    }
+    const row = stored.rows[0];
+    const challenge: RevoltWalletLinkChallenge = {
+      domain: row.domain,
+      revoltUserId: row.stoat_user_id,
+      walletAddress: getAddress(row.wallet_address),
+      nonce,
+      issuedAt: Math.floor(new Date(row.issued_at).getTime() / 1000),
+      expiresAt: Math.floor(new Date(row.expires_at).getTime() / 1000),
+      chainId: 84532,
+    };
+    const linked = await consumeRevoltWalletLinkChallenge(client, challenge, signature, nowSeconds);
+    if (!linked) {
+      await client.query('rollback');
+      return { linked: false };
+    }
+    await client.query('commit');
+    return { linked: true, stoatUserId: row.stoat_user_id, walletAddress: challenge.walletAddress };
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
