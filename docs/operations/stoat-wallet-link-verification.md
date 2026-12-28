@@ -49,3 +49,6 @@ Production callers should use `linkRevoltWalletForAuthenticatedStoatUser`, which
 The lower-level consume helper remains available for integration tests and carefully controlled transactional composition. It must only be used inside a transaction that commits when the link succeeds and rolls back otherwise.
 
 Expired challenges and consumed challenges are eligible for deletion after a 24-hour retention window. `pruneRevoltWalletLinkChallenges` deletes at most 1,000 rows per call and uses `FOR UPDATE SKIP LOCKED` so multiple maintenance workers can safely run concurrently. It is a maintenance helper only; no scheduler has been enabled yet.
+
+
+Challenge issuance is also rate-limited in PostgreSQL: at most five unconsumed, unexpired challenges per Stoat identity or wallet during a rolling 15-minute window. Transaction-scoped advisory locks serialize issuance for the same identity and wallet, preventing concurrent requests from bypassing the limit. Challenge creation therefore requires a caller-owned transaction, just like the consume helper.
