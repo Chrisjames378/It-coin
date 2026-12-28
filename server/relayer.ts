@@ -60,6 +60,35 @@ app.use((req, res, next) => {
 
 const requestMetrics = new Map<string, { count: number; errors: number; totalMs: number }>();
 const MAX_METRIC_ROUTES = 100;
+
+// Liveness is intentionally dependency-free so orchestrators can distinguish a
+// running process from a temporarily unavailable backing service.
+app.get('/health', (_req, res) => {
+  return res.status(200).json({ ok: true, service: 'it-coin-relayer', chainId, treasuryServerSigning: false });
+});
+
+// Readiness verifies the dependencies required to serve wallet and chain APIs.
+app.get('/ready', async (_req, res) => {
+  const [database, redisStatus, rpc] = await Promise.allSettled([
+    pool.query('select 1'),
+    redis.ping(),
+    publicClient.getBlockNumber(),
+  ]);
+  const services = {
+    database: database.status === 'fulfilled',
+    redis: redisStatus.status === 'fulfilled',
+    rpc: rpc.status === 'fulfilled',
+  };
+  const ready = Object.values(services).every(Boolean);
+  return res.status(ready ? 200 : 503).json({
+    ok: ready,
+    service: 'it-coin-relayer',
+    chainId,
+    services,
+    treasuryServerSigning: false,
+    checkedAt: new Date().toISOString(),
+  });
+});
 app.use((req, res, next) => {
   const started = Date.now();
   res.on('finish', () => {
