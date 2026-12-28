@@ -106,3 +106,71 @@ test('holder command refuses to query balances on a non-Base-Sepolia chain', asy
   );
   assert.equal(reply, '');
 });
+
+
+test('link command creates a short-lived challenge for the trusted Stoat principal in a transaction', async () => {
+  const sql: string[] = [];
+  let replied = '';
+  let released = false;
+  const client = {
+    query: async (statement: string) => {
+      sql.push(statement);
+      if (statement.includes('select count(*)::int as count')) return { rows: [{ count: 0 }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { released = true; },
+  };
+  const pool = {
+    query: async () => ({ rows: [{ request_count: 1 }], rowCount: 1 }),
+    connect: async () => client,
+  };
+  const handler = createStoatWalletCommandHandler(baseConfig({
+    pool,
+    onReply: async (_principal: unknown, message: string) => { replied = message; },
+  }) as never);
+  await handler(
+    { userId: 'trusted_member', serverId: 'server1' },
+    { type: 'Message', content: '!itcoin link 0x2222222222222222222222222222222222222222' },
+  );
+  assert.equal(sql[0], 'begin');
+  assert.ok(sql.some((statement) => statement.includes('pg_advisory_xact_lock')));
+  assert.ok(sql.some((statement) => statement.includes('insert into stoat_wallet_link_challenges')));
+  assert.equal(sql.at(-1), 'commit');
+  assert.equal(released, true);
+  assert.match(replied, /trusted_member/);
+  assert.match(replied, /Nonce: [a-f0-9]{64}/);
+  assert.match(replied, /does not authorize a token transfer/i);
+});
+
+test('link command rolls back and releases its database client when challenge creation fails', async () => {
+  const sql: string[] = [];
+  let released = false;
+  let replied = false;
+  const client = {
+    query: async (statement: string) => {
+      sql.push(statement);
+      if (statement.includes('select count(*)::int as count')) return { rows: [{ count: 5 }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { released = true; },
+  };
+  const pool = {
+    query: async () => ({ rows: [{ request_count: 1 }], rowCount: 1 }),
+    connect: async () => client,
+  };
+  const handler = createStoatWalletCommandHandler(baseConfig({
+    pool,
+    onReply: async () => { replied = true; },
+  }) as never);
+  await assert.rejects(
+    handler(
+      { userId: 'trusted_member', serverId: 'server1' },
+      { type: 'Message', content: '!itcoin link 0x2222222222222222222222222222222222222222' },
+    ),
+    /Too many pending wallet-link challenges/,
+  );
+  assert.ok(sql.includes('rollback'));
+  assert.equal(sql.includes('commit'), false);
+  assert.equal(released, true);
+  assert.equal(replied, false);
+});
