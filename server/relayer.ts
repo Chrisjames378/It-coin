@@ -350,7 +350,7 @@ app.post('/api/auth/verify', redisRateLimit, async (req, res) => {
 });
 
 app.get('/api/auth/me', async (req, res) => {
-  const session = readSessionToken(req.header('authorization'));
+  const session = verifyWalletSessionToken(req.header('authorization'), process.env.AUTH_SESSION_SECRET);
   if (!session) return res.status(401).json({ error: 'Valid wallet session required.' });
   const address = session.sub;
   if (!address) return res.status(401).json({ error: 'Wallet session is malformed.' });
