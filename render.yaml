@@ -75,6 +75,7 @@ services:
     name: it-coin-testnet-redis
     region: singapore
     plan: free
+    ipAllowList: []
     maxmemoryPolicy: noeviction
 
 databases:
