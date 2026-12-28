@@ -29,7 +29,8 @@ export function hasCanonicalHash(storedHash: string | null | undefined, currentH
   return storedHash.toLowerCase() === currentHash.toLowerCase();
 }
 
-export function getReorgResetCursor(indexStartBlock: bigint): bigint {
-  if (indexStartBlock < 0n) throw new Error('Indexer start block cannot be negative.');
-  return indexStartBlock > 0n ? indexStartBlock - 1n : 0n;
+export function getReorgResetCursor(indexStartBlock: bigint, safeTip?: bigint): bigint {
+  if (indexStartBlock < 0n || (safeTip !== undefined && safeTip < 0n)) throw new Error('Indexer start block cannot be negative.');
+  const initial = indexStartBlock > 0n ? indexStartBlock - 1n : 0n;
+  return safeTip !== undefined && initial > safeTip ? safeTip : initial;
 }
