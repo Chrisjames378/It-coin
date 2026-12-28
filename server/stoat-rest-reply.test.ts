@@ -5,19 +5,21 @@ import { createStoatRestReplyTransport } from './stoat-rest-reply.js';
 const target = { userId: 'member1', serverId: 'server1', channelId: 'channel1' };
 
 test('posts reply to the authenticated event channel using the bot token header', async () => {
-  let request: { url: string; init: { method: string; headers: Record<string, string>; body: string } } | null = null;
+  const requests: Array<{ url: string; init: { method: string; headers: Record<string, string>; body: string } }> = [];
   const send = createStoatRestReplyTransport({
     token: 'server-side-test-token',
     fetchImpl: async (url, init) => {
-      request = { url, init };
+      requests.push({ url, init });
       return { ok: true, status: 200 };
     },
   });
   await send(target, 'Wallet link instructions');
-  assert.equal(request?.url, 'https://stoat.chat/api/channels/channel1/messages');
-  assert.equal(request?.init.method, 'POST');
-  assert.equal(request?.init.headers['X-Bot-Token'], 'server-side-test-token');
-  assert.deepEqual(JSON.parse(request?.init.body ?? '{}'), { content: 'Wallet link instructions' });
+  const request = requests[0];
+  assert.ok(request);
+  assert.equal(request.url, 'https://stoat.chat/api/channels/channel1/messages');
+  assert.equal(request.init.method, 'POST');
+  assert.equal(request.init.headers['X-Bot-Token'], 'server-side-test-token');
+  assert.deepEqual(JSON.parse(request.init.body), { content: 'Wallet link instructions' });
 });
 
 test('rejects invalid target IDs and invalid message bodies before network access', async () => {
