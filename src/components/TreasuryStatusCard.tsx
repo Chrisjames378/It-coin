@@ -17,12 +17,14 @@ type Transfer = {
   amount?: string;
   direction?: 'sent' | 'received';
   explorerUrl?: string;
+  finalized?: boolean;
 };
 
 export const TreasuryStatusCard: React.FC<{ walletAddress?: string | null }> = ({ walletAddress }) => {
   const apiUrl = ((import.meta.env.VITE_API_URL as string | undefined) || (import.meta.env.VITE_RELAYER_URL as string | undefined) || '').replace(/\/$/, '');
   const [data, setData] = useState<TreasuryStatus | null>(null);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
+  const [indexerCursor, setIndexerCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(apiUrl ? null : 'Relayer API is not configured.');
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(apiUrl));
@@ -45,12 +47,13 @@ export const TreasuryStatusCard: React.FC<{ walletAddress?: string | null }> = (
 
         if (body.address) {
           try {
-            const historyResponse = await fetch(`${apiUrl}/api/chain/transfers?wallet=${encodeURIComponent(body.address)}`, { signal: AbortSignal.timeout(10000) });
-            const historyBody = await historyResponse.json() as { transfers?: Transfer[]; error?: string };
+            const historyResponse = await fetch(`${apiUrl}/api/chain/indexed-transfers?wallet=${encodeURIComponent(body.address)}&limit=25`, { signal: AbortSignal.timeout(10000) });
+            const historyBody = await historyResponse.json() as { transfers?: Transfer[]; cursorBlock?: string | null; indexerError?: string | null; error?: string };
             if (!historyResponse.ok) throw new Error(historyBody.error || 'Transfer history unavailable.');
             if (!cancelled) {
               setTransfers(historyBody.transfers || []);
-              setHistoryError(null);
+              setIndexerCursor(historyBody.cursorBlock || null);
+              setHistoryError(historyBody.indexerError || null);
             }
           } catch (historyFailure) {
             if (!cancelled) setHistoryError(historyFailure instanceof Error ? historyFailure.message : 'Transfer history unavailable.');
@@ -100,8 +103,8 @@ export const TreasuryStatusCard: React.FC<{ walletAddress?: string | null }> = (
 
           <div className="mt-4 border-t border-amber-300/10 pt-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold text-white">Recent on-chain transfers</span>
-              <span className="text-[10px] text-slate-500">Refreshes every 30 seconds</span>
+              <span className="text-xs font-semibold text-white">Finalized indexed transfers</span>
+              <span className="text-[10px] text-slate-500">Indexing progress: block {indexerCursor || 'starting'}</span>
             </div>
             {historyError ? (
               <p className="text-xs text-amber-100">{historyError}</p>
@@ -122,7 +125,7 @@ export const TreasuryStatusCard: React.FC<{ walletAddress?: string | null }> = (
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-slate-400">No matching transfers in the recent indexed block window.</p>
+              <p className="text-xs text-slate-400">No matching finalized transfers have been indexed for this wallet yet.</p>
             )}
           </div>
         </>
