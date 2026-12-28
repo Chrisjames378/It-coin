@@ -92,3 +92,8 @@ The owner must manually create the Revolt server, register the bot, invite it wi
 ### Stoat inbound command throttling
 
 Inbound `!itcoin help`, `!itcoin holder`, and `!itcoin link` commands are gated by a PostgreSQL-backed per-user, per-command sliding window (default: 10 requests per 60 seconds). A conditional UPSERT enforces the limit atomically across multiple gateway workers; throttled commands are silently dropped. The database schema must be applied before enabling the command handler. The limit is an abuse-control baseline, not a substitute for authenticated Stoat gateway identity or provider-side permissions.
+
+
+### Stoat wallet-link signature submission
+
+The secure endpoint `POST /api/stoat/wallet-link/submit` accepts only the 32-byte challenge nonce and a 65-byte EIP-191 signature. It never accepts a Stoat user ID from the browser: the server hashes the nonce, locks the matching pending challenge row, reconstructs the signed message from stored challenge data, verifies the wallet signature, and atomically consumes the challenge plus creates the wallet link. Replays, expired challenges, and invalid signatures are rejected. A successful link proves wallet ownership only; it does not transfer tokens or change Stoat roles. The browser must submit over HTTPS and must never collect private keys or seed phrases.
