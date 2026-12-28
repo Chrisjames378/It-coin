@@ -20,7 +20,7 @@ export interface StoatGatewayConfig {
   token: string;
   botUserId: string;
   serverId: string;
-  onMessage: (principal: { userId: string; serverId: string }, event: StoatGatewayEvent) => void | Promise<void>;
+  onMessage: (principal: { userId: string; serverId: string; channelId: string }, event: StoatGatewayEvent) => void | Promise<void>;
   onState?: (state: 'connecting' | 'authenticated' | 'ready' | 'disconnected' | 'stopped') => void;
   createSocket?: (url: string) => StoatSocket;
 }
