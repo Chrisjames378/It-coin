@@ -192,30 +192,22 @@ test('challenge issuance is rate-limited per Stoat identity and wallet', { skip:
 
 
 test('concurrent wallet-link attempts can consume a challenge only once', { skip: !enabled }, async () => {
+  const raceAccount = privateKeyToAccount('0x1111111111111111111111111111111111111111111111111111111111111111');
   const userId = `${userPrefix}_race`;
   const client = await pool!.connect();
-  let challengeHash = '';
   try {
     await client.query('begin');
     const challenge = await createRevoltWalletLinkChallenge(client, {
-      domain, revoltUserId: userId, walletAddress: account.address,
+      domain, revoltUserId: userId, walletAddress: raceAccount.address,
     }, 1_800_000_000, 300);
-    challengeHash = (await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex');
-    nonceHashes.push(challengeHash);
+    const hash = (await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex');
+    nonceHashes.push(hash);
     await client.query('commit');
 
-    const signature = await account.signMessage({
-      message: [
-        `${domain} requests proof of wallet ownership for Stoat account:`,
-        userId, '', `Wallet: ${account.address}`,
-        'Purpose: Link this Stoat account to this IT-Coin wallet.',
-        'Chain ID: 84532', `Nonce: ${challenge.nonce}`,
-        `Issued At: ${new Date(challenge.issuedAt * 1000).toISOString()}`,
-        `Expires At: ${new Date(challenge.expiresAt * 1000).toISOString()}`, '',
-        'Signing this message does not authorize a token transfer or Treasury transaction.',
-      ].join('\\n'),
+    const { formatRevoltWalletLinkMessage } = await import('./revolt-wallet-link.js');
+    const signature = await raceAccount.signMessage({
+      message: formatRevoltWalletLinkMessage(challenge),
     });
-
     const attempts = await Promise.all([
       linkRevoltWalletForAuthenticatedStoatUser(pool!, userId, challenge, signature, 1_800_000_100),
       linkRevoltWalletForAuthenticatedStoatUser(pool!, userId, challenge, signature, 1_800_000_100),
