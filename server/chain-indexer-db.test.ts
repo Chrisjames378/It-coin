@@ -64,7 +64,13 @@ test('PostgreSQL indexer event and cursor updates roll back atomically', { skip:
       'insert into chain_indexer_state (chain_id, token_address, last_scanned_block, index_start_block) values ($1, $2, 90, 80)',
       [chainId, tokenAddress],
     );
-    await insertEvent(txHash, 0, 91);
+    await client.query(
+      `insert into chain_transfer_events
+        (chain_id, token_address, transaction_hash, log_index, block_number, block_hash,
+         from_address, to_address, amount_base_units, finalized)
+       values ($1, $2, $3, 0, 91, $4, $5, $6, '100', true)`,
+      [chainId, tokenAddress, txHash, `0x${'b'.repeat(64)}`, `0x${'1'.repeat(40)}`, `0x${'2'.repeat(40)}`],
+    );
     await client.query('rollback');
   } finally {
     client.release();
