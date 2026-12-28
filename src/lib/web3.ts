@@ -38,6 +38,7 @@ async function call(to: string, data: string) { return rpc('eth_call', [{ to, da
 
 export async function readItTokenState(walletAddress?: string): Promise<ItTokenState> {
   if (!isAddress(TOKEN_ADDRESS) || !RPC_URL) return { configured: false, address: TOKEN_ADDRESS };
+  if (EXPECTED_CHAIN_ID.toLowerCase() !== DEFAULT_IT_CHAIN.hexId.toLowerCase()) return { configured: true, address: TOKEN_ADDRESS, chainId: EXPECTED_CHAIN_ID, error: 'This build is restricted to Base Sepolia testnet. Mainnet reads are disabled pending explicit owner approval.' };
   if (walletAddress && !isAddress(walletAddress)) return { configured: true, address: TOKEN_ADDRESS, chainId: EXPECTED_CHAIN_ID, error: 'Wallet address is invalid.' };
   try {
     const chainId = await rpc('eth_chainId', []);
@@ -54,6 +55,7 @@ export async function readItTokenState(walletAddress?: string): Promise<ItTokenS
 
 export async function readItMarket(): Promise<Pick<ItTokenState, 'priceUsd' | 'change24h' | 'liquidityUsd' | 'pairUrl' | 'source'>> {
   if (!isAddress(TOKEN_ADDRESS)) return {};
+  if (EXPECTED_CHAIN_ID.toLowerCase() !== DEFAULT_IT_CHAIN.hexId.toLowerCase()) return { source: 'IT-Coin market feed disabled outside Base Sepolia testnet.' };
   const response = await fetch(PUBLIC_API_URL ? `${PUBLIC_API_URL}/api/market/it` : `https://api.dexscreener.com/latest/dex/tokens/${TOKEN_ADDRESS}`);
   if (!response.ok) throw new Error('DEX market feed unavailable.');
   const payload = await response.json();
