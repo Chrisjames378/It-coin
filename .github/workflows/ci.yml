@@ -30,6 +30,7 @@ jobs:
       - run: npm run test:stoat-gateway-worker
       - run: npm run test:stoat-commands
       - run: npm run test:stoat-command-handler
+      - run: npm run test:stoat-reply
       - run: npm run test:stoat-rate-limit
       - run: npm run test:revolt:db
       - run: npm run build
