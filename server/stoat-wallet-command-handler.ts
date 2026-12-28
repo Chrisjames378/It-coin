@@ -19,6 +19,7 @@ import { consumeStoatCommandRateLimit } from './stoat-command-rate-limit.js';
 export interface StoatCommandPrincipal {
   userId: string;
   serverId: string;
+  channelId: string;
 }
 
 export interface StoatCommandHandlerConfig {
