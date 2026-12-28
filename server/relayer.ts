@@ -22,6 +22,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { PoolClient } from 'pg';
 import { pool, ensureSchema } from './db.js';
 import { createWalletSessionToken, verifyWalletSessionToken } from './wallet-session-token.js';
+import { revokeWalletSession } from './wallet-session-revocation.js';
 import { startChainIndexer } from './chain-indexer.js';
 
 const required = (name: string) => {
@@ -387,11 +388,8 @@ app.get('/api/auth/me', async (req, res) => {
 app.post('/api/auth/logout', async (req, res) => {
   const session = verifyWalletSessionToken(req.header('authorization'), process.env.AUTH_SESSION_SECRET);
   if (!session) return res.status(401).json({ error: 'Valid wallet session required.' });
-  const revoked = await pool.query(
-    'update auth_sessions set revoked_at = now() where session_id = $1 and address = $2 and revoked_at is null returning session_id',
-    [session.jti, session.sub.toLowerCase()],
-  );
-  if (!revoked.rowCount) return res.status(200).json({ ok: true, alreadyRevoked: true });
+  const revoked = await revokeWalletSession((sql, values) => pool.query(sql, values), session);
+  if (!revoked) return res.status(200).json({ ok: true, alreadyRevoked: true });
   return res.status(200).json({ ok: true, revoked: true });
 });
 
