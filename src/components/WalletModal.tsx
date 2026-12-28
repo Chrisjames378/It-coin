@@ -44,8 +44,8 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
         sessionStorage.setItem('it_coin_session', verified.token);
         setAuthStatus('verified');
       }
-      if (chainId !== '0x1' && chainId !== '0xaa36a7') {
-        setError('Wallet connected. Switch to Ethereum Mainnet or Sepolia before signing a transaction.');
+      if (chainId.toLowerCase() !== '0x14a34') {
+        setError('Wallet connected. Switch to Base Sepolia (chain ID 84532) before using IT-Coin testnet features. Mainnet transactions are disabled.');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Wallet connection was rejected.');
@@ -65,7 +65,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
           <button onClick={onClose} className="text-slate-400 hover:text-white p-1 rounded-lg transition"><X className="w-5 h-5" /></button>
         </div>
 
-        <p className="text-sm text-slate-400 leading-relaxed">Connect your own browser wallet. This app never takes custody of keys; every transaction must be reviewed and signed in your wallet.</p>
+        <p className="text-sm text-slate-400 leading-relaxed">Connect your own EVM wallet. A Ledger or Trezor can be used through a compatible wallet such as MetaMask. This app never takes custody of keys; every transaction must be reviewed and signed on your device.</p>
 
         <button onClick={connectInjectedWallet} className={`w-full p-4 rounded-2xl border transition flex items-center justify-between ${connectedWallet ? 'border-emerald-400/60 bg-emerald-400/10' : 'border-white/10 bg-[#090d11] hover:border-emerald-400/60'}`}>
           <div className="flex items-center gap-3">
@@ -79,7 +79,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
 
         <div className="grid grid-cols-2 gap-3 text-xs">
           <div className="rounded-xl border border-white/10 bg-[#090d11] p-3"><ShieldCheck className="w-4 h-4 text-emerald-400 mb-2" /><span className="text-slate-300">{authStatus === 'verified' ? 'Verified session' : authStatus === 'signing' ? 'Sign to verify' : 'Self-custody'}</span><p className="text-slate-500 mt-1">{authStatus === 'verified' ? 'Wallet ownership verified by the server.' : 'Keys stay in your wallet.'}</p></div>
-          <div className="rounded-xl border border-white/10 bg-[#090d11] p-3"><ExternalLink className="w-4 h-4 text-sky-400 mb-2" /><span className="text-slate-300">Network-aware</span><p className="text-slate-500 mt-1">Mainnet + Sepolia checks.</p></div>
+          <div className="rounded-xl border border-white/10 bg-[#090d11] p-3"><ExternalLink className="w-4 h-4 text-sky-400 mb-2" /><span className="text-slate-300">Network-aware</span><p className="text-slate-500 mt-1">Base Sepolia only.</p></div>
         </div>
       </div>
     </div>
