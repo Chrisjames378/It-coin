@@ -2,7 +2,7 @@ import { getAddress, parseAbiItem, type Address } from 'viem';
 import { createPublicClient, defineChain, http } from 'viem';
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
-import { getInitialCursor, getNextBlockRange, getRewindBlock, getSafeTip, hasCanonicalHash } from './chain-indexer-utils.js';
+import { getInitialCursor, getNextBlockRange, getSafeTip, hasCanonicalHash } from './chain-indexer-utils.js';
 
 const transferEvent = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
 const confirmationDepth = BigInt(Math.max(1, Number(process.env.IT_INDEXER_CONFIRMATIONS || 12)));
