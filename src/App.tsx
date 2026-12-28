@@ -459,18 +459,14 @@ export default function App() {
     showToast(`Minted "${nft.name}" Digital Artifact!`, "success");
   };
 
-  // PayPal bonuses are fulfilled by the verified server webhook and treasury transfer, never by client state.
+  // PayPal token allocations remain pending; server-side fulfilment is paused until owner-signed Treasury payouts exist.
   const handleSubscribePayPal = (plan: SubscriptionPlan, subscriptionId: string) => {
     setActiveSubscription(plan.name);
     showToast(`${plan.name} linked (${subscriptionId.slice(0, 10)}…). Your ${plan.bonusIT.toLocaleString()} $IT allocation is pending PayPal webhook verification.`, "info");
   };
 
-  const handleDepositPayPalUSD = (amount: number) => {
-    const confirmed = window.confirm(`Open PayPal Checkout to deposit $${amount.toFixed(2)} USD?`);
-    if (confirmed) {
-      setUserUSD((prev) => prev + amount);
-      showToast(`Successfully deposited $${amount.toFixed(2)} USD via PayPal gateway!`, "success");
-    }
+  const handleDepositPayPalUSD = (_amount: number) => {
+    showToast('PayPal deposits are not connected to a real wallet balance in this build. No funds were taken or credited.', 'info');
   };
 
   // Fear Staking Vote Submission
@@ -486,23 +482,21 @@ export default function App() {
 
   // Portfolio Reset & Deposit
   const handleDeposit5000 = () => {
-    setUserUSD((prev) => prev + 5000);
-    showToast("Deposited $5,000.00 USD to wallet balance.", "success");
+    showToast('Demo cash deposits are disabled. No real USD balance or bank transfer is connected.', 'info');
   };
 
   const handleResetWallet = () => {
-    setUserUSD(10000.00);
-    setPortfolio({ IT: { amount: 1500 }, GEORGIE: { amount: 300 } });
+    setUserUSD(0);
+    setPortfolio({});
     setStakingData({ IT: { staked: 0, reward: 0 }, USD: { staked: 0, reward: 0 } });
     setLendingData({ depositedIT: 0, borrowedUSD: 0 });
-    showToast("Wallet and DeFi positions reset to initial state.", "success");
+    showToast("Local preview positions reset. No real wallet funds were changed.", "info");
   };
 
   // Jump Scare Survive Reward
   const handleSurviveJumpScare = () => {
     setIsJumpScareOpen(false);
-    setPortfolio((prev) => ({ ...prev, IT: { amount: (prev.IT?.amount || 0) + 50 } }));
-    showToast("Market shock survived! Received 50 bonus $IT Red Balloon reward.", "success");
+    showToast('Quest rewards are preview-only. No IT tokens were minted or credited.', 'info');
   };
 
   return (
@@ -552,6 +546,7 @@ export default function App() {
       {/* Main Viewport Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <OnChainStatus state={onChainState} walletAddress={walletAddress} />
+        <div role="status" className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/[0.05] px-4 py-3 text-xs leading-relaxed text-amber-100">Testnet / preview mode: only balances and transfers read from a verified Base Sepolia contract are on-chain data. Token deployment, staking, lending, bridge transfers, NFT minting, cash deposits and Treasury payouts are not enabled as real transactions yet. No sample balance or preview action represents money or tokens held in a wallet.</div>
         <RelayerStatusCard onNotify={showToast} />
         <ApiStatusCard />
         <TreasuryStatusCard />
