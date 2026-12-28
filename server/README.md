@@ -50,6 +50,9 @@ The indexer uses polling and cursor-based reorg recovery. It is not a WebSocket 
 ## Wallet and Treasury security
 
 - Browser wallet signatures prove wallet ownership; the server does not receive private keys.
+- Wallet sessions are HMAC-signed, expire after seven days, and carry a unique session ID tied to the PostgreSQL `auth_sessions` row. Protected wallet routes check that exact row is active, so revoking a session takes effect immediately.
+- Wallet nonce and signature-verification endpoints are rate-limited. A nonce is consumed only after its signature verifies, and a conditional database update prevents concurrent replay.
+- Session-token parsing rejects malformed claims, expired tokens, invalid wallet addresses, invalid session IDs, extra token segments, and signature tampering. Unit tests run in CI via `npm run test:auth`.
 - The Treasury is an external owner-controlled hardware wallet. The app only reads its public address and balances.
 - `POST /api/treasury/distribute` is locked (HTTP 423). No server-side Treasury signing or automatic sweep is permitted.
 - Treasury payouts require a published allocation policy and a future owner-signed transaction workflow.
