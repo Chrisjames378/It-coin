@@ -45,7 +45,7 @@ test('rejects claims without a valid wallet address or session UUID', () => {
   assert.equal(verifyWalletSessionToken(`Bearer ${invalidAddressPayload}.${invalidAddressSig}`, secret, 1_900_000_000), null);
 
   const invalidSessionPayload = Buffer.from(JSON.stringify({ sub: address, exp: expiry, jti: 'not-a-uuid' })).toString('base64url');
-  const invalidSessionSig = (await import('node:crypto')).createHmac('sha256', secret).update(invalidSessionPayload).digest('base64url');
+  const invalidSessionSig = createHmac('sha256', secret).update(invalidSessionPayload).digest('base64url');
   assert.equal(verifyWalletSessionToken(`Bearer ${invalidSessionPayload}.${invalidSessionSig}`, secret, 1_900_000_000), null);
 });
 
