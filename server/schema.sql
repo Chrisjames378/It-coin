@@ -97,6 +97,7 @@ create table if not exists chain_indexer_state (
   chain_id integer not null,
   token_address text not null,
   last_scanned_block bigint not null,
+  index_start_block bigint not null default 0,
   last_scanned_hash text,
   last_error text,
   updated_at timestamptz not null default now(),
@@ -138,3 +139,6 @@ create table if not exists revolt_notification_events (
 
 create index if not exists revolt_notification_events_created_idx
   on revolt_notification_events (created_at desc);
+
+
+alter table chain_indexer_state add column if not exists index_start_block bigint not null default 0;
