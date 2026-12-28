@@ -68,3 +68,7 @@ npm run lint
 ```
 
 CI runs the focused holder tests alongside the wallet-link tests. Current tests use mocked database and RPC clients; they do not prove a live token contract, deployed Base Sepolia token, or live Stoat server integration.
+
+## Token contract configuration boundary
+
+The holder snapshot function accepts a `configuredTokenAddress` supplied by trusted server configuration. Any future HTTP or Stoat command handler must load this value from the server-side `IT_TOKEN_ADDRESS` environment setting (validated at startup) and must never forward a token address supplied by a browser, chat command, or webhook payload. The current helper remains read-only and is not itself an authenticated endpoint. Configure the address only after confirming the official IT-Coin Base Sepolia test token deployment; do not substitute a guessed contract address.
