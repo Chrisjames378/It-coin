@@ -84,4 +84,8 @@ test('unlinked wallets and invalid thresholds can never qualify', () => {
     evaluateStoatHolderEligibility({ linked: true, balance: '999' }, '-1'),
     { eligible: false, reason: 'invalid_threshold' },
   );
+  assert.deepEqual(
+    evaluateStoatHolderEligibility({ linked: true, balance: '999' }, '0'),
+    { eligible: false, reason: 'invalid_threshold' },
+  );
 });
