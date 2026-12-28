@@ -73,7 +73,7 @@ test('PostgreSQL challenge is hashed at rest and can be consumed once', { skip: 
     assert.equal(link.rows[0].chain_id, 84532);
     await client.query('commit');
   } catch (error) {
-    await client.query('rollback');
+    await client.query('rollback').catch(() => undefined);
     throw error;
   } finally {
     client.release();
