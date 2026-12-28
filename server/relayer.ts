@@ -824,12 +824,38 @@ ensureSchema().then(() => {
   const server = app.listen(port, () => console.log(`IT Coin relayer listening on :${port}`));
   const automationInterval = setInterval(() => void processDueAutomations(), 60_000);
   void processDueAutomations();
-  const shutdown = async (signal: string) => {
+  let shuttingDown = false;
+  let cleanupPromise: Promise<PromiseSettledResult<unknown>[]> | null = null;
+  const closeDependencies = () => {
+    cleanupPromise ??= Promise.allSettled([redis.quit(), pool.end()]);
+    return cleanupPromise;
+  };
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     console.log(`received ${signal}; shutting down relayer`);
     clearInterval(automationInterval);
     chainIndexer?.stop();
-    server.close(async () => { await redis.quit(); await pool.end(); process.exit(0); });
+
+    // Keep a hard deadline so an idle keep-alive or stuck dependency cannot
+    // prevent the container from terminating during a deploy or restart.
+    const forceShutdown = setTimeout(() => {
+      console.error('graceful shutdown deadline exceeded; closing active connections');
+      server.closeAllConnections();
+      void closeDependencies().finally(() => process.exit(1));
+    }, 10_000);
+    forceShutdown.unref();
+
+    server.close(() => {
+      void closeDependencies().then((results) => {
+        clearTimeout(forceShutdown);
+        const failed = results.some((result) => result.status === 'rejected');
+        if (failed) console.error('one or more relayer dependencies failed to close cleanly');
+        process.exitCode = failed ? 1 : 0;
+      });
+    });
+    server.closeIdleConnections();
   };
-  process.once('SIGTERM', () => void shutdown('SIGTERM'));
-  process.once('SIGINT', () => void shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }).catch((error) => { console.error('relayer startup failed', error); process.exit(1); });
