@@ -80,7 +80,8 @@ test('PostgreSQL challenge is hashed at rest and can be consumed once', { skip: 
   }
 });
 
-test('PostgreSQL rejects a second Stoat identity for an already-linked wallet', { skip: !enabled }, async () => {\n  const secondAccount = privateKeyToAccount('0xabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd');
+test('PostgreSQL rejects a second Stoat identity for an already-linked wallet', { skip: !enabled }, async () => {
+  const secondAccount = privateKeyToAccount('0xabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd');
   const client = await pool!.connect();
   try {
     await client.query('begin');
