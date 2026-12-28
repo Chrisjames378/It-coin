@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHmac } from 'node:crypto';
 import { createWalletSessionToken, verifyWalletSessionToken } from './wallet-session-token.js';
 
 const secret = 'test-only-session-secret-with-sufficient-entropy';
@@ -40,7 +41,7 @@ test('rejects expired, malformed and extra-segment bearer tokens', () => {
 
 test('rejects claims without a valid wallet address or session UUID', () => {
   const invalidAddressPayload = Buffer.from(JSON.stringify({ sub: 'not-an-address', exp: expiry, jti: sessionId })).toString('base64url');
-  const invalidAddressSig = (await import('node:crypto')).createHmac('sha256', secret).update(invalidAddressPayload).digest('base64url');
+  const invalidAddressSig = createHmac('sha256', secret).update(invalidAddressPayload).digest('base64url');
   assert.equal(verifyWalletSessionToken(`Bearer ${invalidAddressPayload}.${invalidAddressSig}`, secret, 1_900_000_000), null);
 
   const invalidSessionPayload = Buffer.from(JSON.stringify({ sub: address, exp: expiry, jti: 'not-a-uuid' })).toString('base64url');
