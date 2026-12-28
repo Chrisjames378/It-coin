@@ -20,6 +20,7 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { pool, ensureSchema } from './db.js';
+import { startChainIndexer } from './chain-indexer.js';
 
 const required = (name: string) => {
   const value = process.env[name];
@@ -41,6 +42,7 @@ const walletClient = createWalletClient({ account: relayer, chain, transport: ht
 const redis = new Redis(required('REDIS_URL'), { maxRetriesPerRequest: 2 });
 const ai = process.env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }) : null;
 const app = express();
+let chainIndexer: ReturnType<typeof startChainIndexer> | null = null;
 const allowedOrigins = (process.env.RELAYER_ALLOWED_ORIGINS || process.env.APP_ORIGIN || 'http://localhost:3000').split(',').map((origin) => origin.trim()).filter(Boolean);
 app.use(cors({ origin: (origin, callback) => {
   if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
@@ -410,6 +412,28 @@ app.get('/api/chain/transfers', async (req, res) => {
   }
 });
 
+
+app.get('/api/chain/indexer-status', async (_req, res) => {
+  try {
+    const state = await pool.query(
+      'select last_scanned_block, last_scanned_hash, last_error, updated_at from chain_indexer_state where chain_id = $1 and token_address = $2',
+      [chainId, tokenAddress.toLowerCase()],
+    );
+    return res.json({
+      ...(chainIndexer?.status() || { enabled: false, reason: 'Indexer has not started.' }),
+      cursor: state.rows[0] ? {
+        blockNumber: String(state.rows[0].last_scanned_block),
+        blockHash: state.rows[0].last_scanned_hash,
+        lastError: state.rows[0].last_error,
+        updatedAt: state.rows[0].updated_at,
+      } : null,
+      updatedAt: Date.now(),
+    });
+  } catch (error) {
+    return res.status(503).json({ enabled: false, error: error instanceof Error ? error.message : 'Indexer status unavailable.' });
+  }
+});
+
 app.get('/api/market/coins', async (_req, res) => {
   try {
     const data = await fetchProviderJson('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana&price_change_percentage=24h&sparkline=true');
@@ -610,12 +634,14 @@ app.get('/api/permit/:requestId', async (req: Request, res: Response) => {
 
 const port = Number(process.env.RELAYER_PORT || 8787);
 ensureSchema().then(() => {
+  chainIndexer = startChainIndexer();
   const server = app.listen(port, () => console.log(`IT Coin relayer listening on :${port}`));
   const automationInterval = setInterval(() => void processDueAutomations(), 60_000);
   void processDueAutomations();
   const shutdown = async (signal: string) => {
     console.log(`received ${signal}; shutting down relayer`);
     clearInterval(automationInterval);
+    chainIndexer?.stop();
     server.close(async () => { await redis.quit(); await pool.end(); process.exit(0); });
   };
   process.once('SIGTERM', () => void shutdown('SIGTERM'));
