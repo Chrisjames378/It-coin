@@ -136,6 +136,7 @@ The current demo includes local/sample portfolio and Treasury values and a sampl
 - The backend no longer creates a Treasury signer from a server private key.
 - Treasury status reads only a public `IT_TREASURY_ADDRESS`; signing is explicitly disabled.
 - The legacy server-side Treasury distribution endpoint is locked (HTTP 423).
+- A read-only `GET /api/chain/transfers?wallet=0x...` endpoint reads verified ERC-20 Transfer logs from Base Sepolia, capped to a recent 2,000-block window.
 - PayPal activation/payment webhooks pause token fulfillment with HTTP 503 until an owner-signed payout workflow is implemented; payment events are not marked processed before fulfillment can occur.
 
 ## Current release status
