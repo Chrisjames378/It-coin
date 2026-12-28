@@ -15,7 +15,7 @@ const config: ExpoConfig = {
     apiUrl: process.env.EXPO_PUBLIC_API_URL,
     webAppUrl: process.env.EXPO_PUBLIC_WEB_APP_URL,
     walletConnectProjectId: process.env.EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID,
-    enabledNetworks: process.env.EXPO_PUBLIC_ENABLED_NETWORKS || 'sepolia',
+    enabledNetworks: 'base-sepolia',
   },
 };
 
