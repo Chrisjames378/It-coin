@@ -161,3 +161,29 @@ test('transaction wrapper rejects an untrusted Stoat identity and cleanup is bou
     client.release();
   }
 });
+
+
+test('challenge issuance is rate-limited per Stoat identity and wallet', { skip: !enabled }, async () => {
+  const client = await pool!.connect();
+  try {
+    await client.query('begin');
+    for (let i = 0; i < 5; i += 1) {
+      const challenge = await createRevoltWalletLinkChallenge(client, {
+        domain, revoltUserId: `${userPrefix}_rate`, walletAddress: account.address,
+      }, 1_800_000_000 + i, 300);
+      nonceHashes.push((await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex'));
+    }
+    await assert.rejects(
+      createRevoltWalletLinkChallenge(client, {
+        domain, revoltUserId: `${userPrefix}_rate`, walletAddress: account.address,
+      }, 1_800_000_010, 300),
+      /Too many pending wallet-link challenges/,
+    );
+    await client.query('commit');
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+});
