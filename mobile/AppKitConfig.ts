@@ -6,6 +6,8 @@ import * as Application from 'expo-application';
 
 const projectId = process.env.EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim() || '';
 
+// Deliberately keep the native wallet on Base Sepolia only. Do not let a public
+// build-time environment variable silently enable a mainnet or alternate chain.
 const baseSepolia: Network = {
   id: 84532,
   name: 'Base Sepolia',
@@ -16,45 +18,6 @@ const baseSepolia: Network = {
   caipNetworkId: 'eip155:84532',
   testnet: true,
 };
-
-const sepolia: Network = {
-  id: 11155111,
-  name: 'Sepolia',
-  nativeCurrency: { name: 'Sepolia Ether', symbol: 'ETH', decimals: 18 },
-  rpcUrls: { default: { http: ['https://ethereum-sepolia.publicnode.com'] } },
-  blockExplorers: { default: { name: 'Etherscan', url: 'https://sepolia.etherscan.io' } },
-  chainNamespace: 'eip155',
-  caipNetworkId: 'eip155:11155111',
-  testnet: true,
-};
-
-const polygon: Network = {
-  id: 137,
-  name: 'Polygon',
-  nativeCurrency: { name: 'Polygon', symbol: 'POL', decimals: 18 },
-  rpcUrls: { default: { http: ['https://polygon-rpc.com'] } },
-  blockExplorers: { default: { name: 'Polygonscan', url: 'https://polygonscan.com' } },
-  chainNamespace: 'eip155',
-  caipNetworkId: 'eip155:137',
-};
-
-const ethereum: Network = {
-  id: 1,
-  name: 'Ethereum',
-  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-  rpcUrls: { default: { http: ['https://ethereum-rpc.publicnode.com'] } },
-  blockExplorers: { default: { name: 'Etherscan', url: 'https://etherscan.io' } },
-  chainNamespace: 'eip155',
-  caipNetworkId: 'eip155:1',
-};
-
-const availableNetworks = { 'base-sepolia': baseSepolia, sepolia, polygon, ethereum };
-const configuredNetworkNames = (process.env.EXPO_PUBLIC_ENABLED_NETWORKS || 'base-sepolia')
-  .split(',')
-  .map((value) => value.trim().toLowerCase())
-  .filter((value): value is keyof typeof availableNetworks => value in availableNetworks);
-const networks = (configuredNetworkNames.length ? configuredNetworkNames : ['base-sepolia'])
-  .map((name) => availableNetworks[name as keyof typeof availableNetworks]);
 
 const storage: Storage = {
   async getKeys() {
@@ -93,7 +56,7 @@ export const appKitConfig: AppKitConfig | null = projectId
         redirect: { native: 'itcoin://' },
       },
       adapters: [new EthersAdapter()],
-      networks,
+      networks: [baseSepolia],
       defaultNetwork: baseSepolia,
       storage,
       enableAnalytics: false,
@@ -106,5 +69,5 @@ export const appKitConfig: AppKitConfig | null = projectId
 
 export const appKit = appKitConfig ? createAppKit(appKitConfig) : null;
 export const appVersion = Application.nativeApplicationVersion || 'development';
-export const enabledNetworks = networks;
+export const enabledNetworks: Network[] = [baseSepolia];
 export const walletProjectIdConfigured = Boolean(projectId);
