@@ -35,7 +35,7 @@ test('accepts only the provider-verified identity for the configured server', as
   await middleware(h.request, h.response, h.next);
   assert.equal(h.nextCalls, 1);
   assert.deepEqual(h.locals.stoatIdentity, verified);
-  assert.equal(getStoatAuthenticatedIdentity(h.response), null,
+  assert.deepEqual(getStoatAuthenticatedIdentity(h.response), verified,
     'identity is retrieved from response locals established by middleware');
 });
 
