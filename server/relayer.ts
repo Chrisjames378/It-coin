@@ -14,6 +14,7 @@ import {
   verifyMessage,
   getAddress,
   formatUnits,
+  parseAbiItem,
   type Address,
   type Hex,
 } from 'viem';
@@ -104,6 +105,7 @@ const permitAbi = [{ type: 'function', name: 'permit', stateMutability: 'nonpaya
 ], outputs: [] }] as const;
 const nonceAbi = [{ type: 'function', name: 'nonces', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
 const balanceOfAbi = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
+const transferEvent = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
 
 const agentInstructions = {
   market: 'Act as a neutral crypto market analyst. Summarize observed market data, uncertainty, liquidity concerns, and scenarios. Never give a buy, sell, or price guarantee.',
@@ -367,6 +369,44 @@ app.get('/api/dex/quote', async (req, res) => {
     return res.json({ provider: url.origin, chainId, updatedAt: Date.now(), quote: await response.json() });
   } catch (error) {
     return res.status(502).json({ error: error instanceof Error ? error.message : 'DEX quote provider unavailable.' });
+  }
+});
+
+app.get('/api/chain/transfers', async (req, res) => {
+  const parsed = z.object({
+    wallet: walletAddressSchema,
+    fromBlock: z.coerce.number().int().nonnegative().optional(),
+  }).safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: 'A valid wallet address is required.' });
+
+  try {
+    const latestBlock = await publicClient.getBlockNumber();
+    const maxWindow = 2000n;
+    const defaultFrom = latestBlock > maxWindow ? latestBlock - maxWindow : 0n;
+    const requestedFrom = parsed.data.fromBlock === undefined ? defaultFrom : BigInt(parsed.data.fromBlock);
+    const fromBlock = requestedFrom > defaultFrom ? requestedFrom : defaultFrom;
+    const address = getAddress(parsed.data.wallet);
+    const [sent, received] = await Promise.all([
+      publicClient.getLogs({ address: tokenAddress, event: transferEvent, args: { from: address }, fromBlock, toBlock: latestBlock }),
+      publicClient.getLogs({ address: tokenAddress, event: transferEvent, args: { to: address }, fromBlock, toBlock: latestBlock }),
+    ]);
+    const unique = new Map<string, (typeof sent)[number]>();
+    for (const log of [...sent, ...received]) unique.set(`${log.transactionHash}:${log.logIndex}`, log);
+    const transfers = [...unique.values()]
+      .sort((a, b) => Number(b.blockNumber || 0n) - Number(a.blockNumber || 0n))
+      .map((log) => ({
+        transactionHash: log.transactionHash,
+        blockNumber: log.blockNumber?.toString(),
+        logIndex: log.logIndex,
+        from: log.args.from,
+        to: log.args.to,
+        amount: formatUnits(log.args.value ?? 0n, 18),
+        direction: log.args.to?.toLowerCase() === address.toLowerCase() ? 'received' : 'sent',
+        explorerUrl: `${process.env.IT_EXPLORER_URL || 'https://sepolia.basescan.org'}/tx/${log.transactionHash}`,
+      }));
+    return res.json({ chainId, tokenAddress, wallet: address, fromBlock: fromBlock.toString(), toBlock: latestBlock.toString(), cappedWindowBlocks: Number(maxWindow), transfers, updatedAt: Date.now() });
+  } catch (error) {
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'Unable to read token transfer history.' });
   }
 });
 
