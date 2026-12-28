@@ -37,7 +37,7 @@ test('authenticates over the socket and waits for Ready before accepting message
   socket.emit({ type: 'Authenticated' });
   socket.emit({ type: 'Ready', channels: [{ _id: 'channel1', server: 'server1' }] });
   socket.emit({ type: 'Message', author: 'member1', channel: 'channel1' });
-  assert.deepEqual(principals, [{ userId: 'member1', serverId: 'server1' }]);
+  assert.deepEqual(principals, [{ userId: 'member1', serverId: 'server1', channelId: 'channel1' }]);
   worker.stop();
 });
 
