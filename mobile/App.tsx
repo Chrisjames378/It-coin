@@ -27,14 +27,37 @@ function AppContent() {
 
   useEffect(() => {
     let cancelled = false;
-    SecureStore.getItemAsync(SESSION_KEY).then((token) => {
-      if (!cancelled && token) {
+    const restoreSession = async () => {
+      try {
+        const token = await SecureStore.getItemAsync(SESSION_KEY);
+        if (!token || cancelled) return;
         setSessionToken(token);
-        setAuthState('A saved wallet session is available on this device.');
+        if (!API_URL) {
+          setAuthState('A saved session is on this device but cannot be verified until the API is configured.');
+          return;
+        }
+        const response = await fetch(`${API_URL}/api/auth/me`, {
+          headers: { authorization: `Bearer ${token}` },
+        });
+        if (cancelled) return;
+        if (response.status === 401) {
+          await SecureStore.deleteItemAsync(SESSION_KEY);
+          if (!cancelled) {
+            setSessionToken(null);
+            setAuthState('Saved session expired or revoked. Sign in again.');
+          }
+          return;
+        }
+        if (!response.ok) throw new Error('Saved wallet session could not be verified.');
+        const session = await response.json() as { address?: string; expiresAt?: string };
+        if (!cancelled) setAuthState(session.address
+          ? `Restored session for ${session.address.slice(0, 6)}…${session.address.slice(-4)}.`
+          : 'Saved wallet session verified.');
+      } catch (reason: unknown) {
+        if (!cancelled) setError(reason instanceof Error ? reason.message : 'Unable to restore the wallet session.');
       }
-    }).catch(() => {
-      if (!cancelled) setError('Unable to read the saved wallet session securely.');
-    });
+    };
+    void restoreSession();
     return () => { cancelled = true; };
   }, []);
 
@@ -57,15 +80,15 @@ function AppContent() {
 
   useEffect(() => {
     if (!isConnected) {
-      setAuthState('Connect a wallet to authenticate.');
+      if (!sessionToken) setAuthState('Connect a wallet to authenticate.');
       return;
     }
     if (chainId !== String(TARGET_CHAIN_ID)) {
-      setAuthState('Unsupported chain. Switch to Base Sepolia before signing.');
+      if (!sessionToken) setAuthState('Unsupported chain. Switch to Base Sepolia before signing.');
       return;
     }
-    setAuthState('Wallet connected. Sign the server nonce to create a session.');
-  }, [chainId, isConnected]);
+    if (!sessionToken) setAuthState('Wallet connected. Sign the server nonce to create a session.');
+  }, [chainId, isConnected, sessionToken]);
 
   const authenticate = async () => {
     if (!API_URL || !address || !provider || chainId !== String(TARGET_CHAIN_ID)) {
@@ -103,6 +126,7 @@ function AppContent() {
     let revokeError: string | null = null;
     try {
       const token = sessionToken || await SecureStore.getItemAsync(SESSION_KEY);
+      if (token && !API_URL) throw new Error('API URL is not configured; server revocation could not be requested.');
       if (token && API_URL) {
         const response = await fetch(`${API_URL}/api/auth/logout`, {
           method: 'POST',
