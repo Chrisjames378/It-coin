@@ -173,7 +173,7 @@ This is a durable polling indexer with confirmation and cursor-based reorg recov
 ## Indexer test and hardening update
 
 - Extracted deterministic safe-tip, initial-cursor, bounded-range, reorg-rewind, and canonical-hash helpers.
-- Added six unit tests covering confirmation boundaries, backfill cursor offsets, contiguous bounded chunks, reorg rewind, case-insensitive hash comparison, and invalid configuration.
+- Added seven unit tests covering confirmation boundaries, backfill cursor offsets, contiguous bounded chunks, reorg rewind, case-insensitive hash comparison, and invalid configuration.
 - Added `npm run test:indexer` and made it part of the required validation CI job.
 - Wrapped reorg cleanup and cursor update in a database transaction with rollback on failure.
 - Hardened Revolt admin bearer-token comparison with a constant-time comparison.
@@ -187,3 +187,6 @@ The indexer now persists its configured starting block in `chain_indexer_state.i
 ## Stoat platform compatibility update
 
 Revolt has been rebranded as Stoat. The outbound bot integration now defaults to the current API root `https://stoat.chat/api`, retains only explicit legacy Revolt API hosts for compatibility, and rejects arbitrary API hosts to prevent bot-token exfiltration. The status endpoint is rate-limited, and the admin bearer secret is compared in constant time. API authentication uses the documented `X-Bot-Token` header.
+
+
+The reorganisation reset cursor is clamped to the current safe tip, so a shorter replacement chain does not leave the indexer repeatedly requesting a block height that no longer exists.
