@@ -8,7 +8,7 @@ The Render Blueprint in `render.yaml` describes an isolated Base Sepolia backend
 - One PostgreSQL database for wallet sessions, idempotency records, automations and indexed transfer history.
 - One Redis Key Value instance for rate-limit and ephemeral coordination state.
 - All three resources are in the Singapore region and use the free testnet plan in this proposal.
-- Redis has an empty public IP allow list; the intended connection is private service-to-service networking.
+- PostgreSQL and Redis both have empty public IP allow lists; the intended connections are private service-to-service networking only.
 - The existing static website is not adopted or modified by this Blueprint.
 
 Free-tier services are suitable only for early testnet evaluation. They can sleep, have limited resources and may have persistence/availability constraints. Do not use this configuration for production or custody.
