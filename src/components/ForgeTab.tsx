@@ -76,11 +76,11 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
       <div className="bg-gradient-to-r from-[#151b22] via-[#211519] to-[#151b22] rounded-2xl p-6 md:p-8 border border-red-900/40 shadow-2xl">
         <div className="max-w-3xl space-y-2">
           <span className="bg-red-500/20 text-red-400 text-xs px-2.5 py-1 rounded-full border border-red-500/30 uppercase tracking-wider font-semibold">
-            Token Factory & Protocol Revenue Engine
+            Token Design Studio · Testnet Preview
           </span>
           <h2 className="text-3xl font-bold text-white tracking-wide">Ecosystem Launchpad & Monetization Suite</h2>
           <p className="text-slate-400 text-sm leading-relaxed">
-            Keep new coins continuously spawning in your ecosystem, collect automatic protocol minting fees, and earn a perpetual trading fee royalty on every swap made across all coins!
+            Configure token ideas and proposed fee settings. On-chain deployment, automated token creation and fee collection are not enabled yet.
           </p>
         </div>
       </div>
@@ -93,8 +93,8 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
               💰
             </div>
             <div>
-              <h3 className="font-bold text-white text-lg">Ecosystem Treasury & Protocol Earnings</h3>
-              <p className="text-xs text-slate-400">Accumulated deployment minting fees & swap royalties</p>
+              <h3 className="font-bold text-white text-lg">Treasury Configuration · Preview Only</h3>
+              <p className="text-xs text-slate-400">Proposed fee settings only. Actual Treasury balances are read from the connected on-chain wallet.</p>
             </div>
           </div>
 
@@ -107,11 +107,11 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
             </button>
 
             <button
-              onClick={onClaimTreasuryRevenue}
-              disabled={treasury.accumulatedFeesUSD <= 0 && treasury.accumulatedFeesIT <= 0}
+              disabled
+              title="Hardware-wallet payout signing is not implemented yet."
               className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-900/30 transition flex items-center gap-2"
             >
-              <ArrowDownToLine className="w-4 h-4" /> Claim Protocol Earnings to Wallet
+              <ArrowDownToLine className="w-4 h-4" /> Hardware-wallet payouts not enabled
             </button>
           </div>
         </div>
@@ -121,7 +121,7 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
           <div className="bg-[#0b0e14] border border-amber-500/30 rounded-xl p-4 text-xs space-y-3">
             <div className="flex items-center justify-between">
               <span className="font-bold text-amber-400 text-sm flex items-center gap-2">
-                <DollarSign className="w-4 h-4" /> How This Platform Generates Revenue For You
+                <DollarSign className="w-4 h-4" /> Proposed Revenue Model — Not Yet Active
               </span>
               <button
                 onClick={() => setShowRevenueGuide(false)}
@@ -137,7 +137,7 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
                   1. Token Deployment Mint Fee
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Every user who deploys a new token pays a mandatory mint fee (${treasury.deploymentFeeUSD.toFixed(2)} USD).
+                  A deployment fee may be proposed, but token deployment and collection are currently disabled. (${treasury.deploymentFeeUSD.toFixed(2)} USD).
                 </p>
               </div>
 
@@ -146,7 +146,7 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
                   2. Perpetual 0.5% Trading Royalty
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  The platform takes a {treasury.tradingFeePct}% cut on EVERY buy & sell order across all coins.
+                  A {treasury.tradingFeePct}% fee is a proposal only. No live swap router or fee contract currently enforces it.
                 </p>
               </div>
 
@@ -155,7 +155,7 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
                   3. Automated Spawner Bot
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Auto-spawns hot new tokens every 35s to drive continuous trading volume and fee income.
+                  Automated token creation is disabled. No background token spawner is running.
                 </p>
               </div>
             </div>
@@ -165,43 +165,43 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
         {/* Stats Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs font-mono">
           <div className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d]">
-            <div className="text-slate-400 text-[11px] uppercase font-semibold">Total Revenue (USD)</div>
+            <div className="text-slate-400 text-[11px] uppercase font-semibold">Demo Revenue (USD)</div>
             <div className="text-2xl font-bold text-emerald-400 mt-1">
               ${treasury.accumulatedFeesUSD.toFixed(2)}
             </div>
-            <div className="text-[10px] text-slate-500 mt-1">Deployment fees + 0.5% swap cut</div>
+            <div className="text-[10px] text-slate-500 mt-1">No verified on-chain revenue recorded</div>
           </div>
 
           <div className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d]">
-            <div className="text-slate-400 text-[11px] uppercase font-semibold">Royalties ($IT Tokens)</div>
+            <div className="text-slate-400 text-[11px] uppercase font-semibold">Demo Royalties (IT)</div>
             <div className="text-2xl font-bold text-amber-400 mt-1">
               {treasury.accumulatedFeesIT.toFixed(2)} IT
             </div>
-            <div className="text-[10px] text-slate-500 mt-1">From token swaps in $IT pools</div>
+            <div className="text-[10px] text-slate-500 mt-1">No verified on-chain fee collection</div>
           </div>
 
           <div className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d]">
-            <div className="text-slate-400 text-[11px] uppercase font-semibold">Ecosystem Coins Created</div>
+            <div className="text-slate-400 text-[11px] uppercase font-semibold">Verified Tokens Deployed</div>
             <div className="text-2xl font-bold text-white mt-1">
               {treasury.totalCoinsCreated} Coins
             </div>
-            <div className="text-[10px] text-slate-500 mt-1">Generating active trading volume</div>
+            <div className="text-[10px] text-slate-500 mt-1">Counts only after verified deployment is integrated</div>
           </div>
 
           <div className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d]">
-            <div className="text-slate-400 text-[11px] uppercase font-semibold">Auto-Token Spawner Bot</div>
+            <div className="text-slate-400 text-[11px] uppercase font-semibold">Token Automation</div>
             <div className={`text-lg font-bold mt-1 flex items-center gap-1.5 ${treasury.autoCreationEnabled ? 'text-emerald-400' : 'text-slate-400'}`}>
               <Bot className="w-4 h-4" />
               <span>{treasury.autoCreationEnabled ? 'Active (Auto-Generating)' : 'Paused'}</span>
             </div>
-            <div className="text-[10px] text-slate-500 mt-1">Spawns new coins periodically</div>
+            <div className="text-[10px] text-slate-500 mt-1">Not enabled in this build</div>
           </div>
         </div>
 
         {/* Monetization Settings Form */}
         <form onSubmit={handleUpdateSettings} className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d] space-y-4">
           <h4 className="font-semibold text-white text-xs uppercase tracking-wider text-slate-300">
-            Monetization & Ecosystem Settings
+            Proposed Fee Settings · Not Enforced On-Chain
           </h4>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
@@ -337,7 +337,7 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
                 type="submit"
                 className="w-full py-3.5 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-bold transition shadow-xl shadow-red-900/40 flex items-center justify-center gap-2 text-sm"
               >
-                <Rocket className="w-4 h-4" /> Compile & Deploy Token (${treasury.deploymentFeeUSD.toFixed(2)} Fee Collected)
+                <Rocket className="w-4 h-4" /> Preview Token Configuration · Deployment Disabled
               </button>
             </div>
           </form>
@@ -347,7 +347,7 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
         <div className="bg-[#151b22] rounded-2xl p-6 border border-[#30363d] flex flex-col justify-between">
           <div>
             <h3 className="font-semibold text-white text-sm border-b border-[#30363d] pb-3 mb-5 flex items-center gap-2">
-              <Eye className="w-4 h-4 text-slate-400" /> Token Live Preview
+              <Eye className="w-4 h-4 text-slate-400" /> Token Configuration Preview
             </h3>
 
             <div className="bg-[#0b0e14] rounded-2xl p-6 border border-[#30363d] text-center space-y-4">
@@ -389,7 +389,7 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
 
           <div className="mt-4 bg-red-600/10 border border-red-600/30 rounded-xl p-3 text-xs text-red-300 flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-            <span>Deployment fees & trading swap royalties flow continuously into your Treasury balance!</span>
+            <span>No revenue is collected by this preview. Treasury payouts and fee collection require verified contracts and hardware-wallet approval.</span>
           </div>
         </div>
 

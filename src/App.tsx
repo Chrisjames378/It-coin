@@ -43,32 +43,29 @@ const PUBLIC_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) || 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<TabType>('exchange');
   const [selectedSymbol, setSelectedSymbol] = useState<string>('IT');
-  const [userUSD, setUserUSD] = useState<number>(10000.00);
+  const [userUSD, setUserUSD] = useState<number>(0);
   const [audioEnabled, setAudioEnabled] = useState<boolean>(true);
 
   // Protocol Treasury & Monetization State
   const [treasury, setTreasury] = useState<EcosystemTreasury>({
     deploymentFeeUSD: 25.00,
     tradingFeePct: 0.5,
-    accumulatedFeesUSD: 185.50,
-    accumulatedFeesIT: 420.00,
-    totalCoinsCreated: 4,
-    autoCreationEnabled: true,
+    accumulatedFeesUSD: 0,
+    accumulatedFeesIT: 0,
+    totalCoinsCreated: 0,
+    autoCreationEnabled: false,
   });
 
   // Market data: IT is the protocol token; the other markets use live CoinGecko quotes.
   const [coins, setCoins] = useState<Coin[]>([
-    { symbol: 'IT', name: 'IT Coin', price: 6.66, change24h: 0, high24h: 6.66, low24h: 6.66, mcap: 66600000, holders: 1420, supply: 10000000, history: [6.42, 6.5, 6.58, 6.63, 6.66], volume: 124500, lore: 'Community protocol token. Live contract data is required before mainnet trading.', isLive: false },
+    { symbol: 'IT', name: 'IT Coin', price: 0, change24h: 0, high24h: 0, low24h: 0, mcap: 0, holders: 0, supply: 0, history: [], volume: 0, lore: 'Token data will appear after a verified Base Sepolia deployment and a live market exists.', isLive: false },
     { symbol: 'BTC', name: 'Bitcoin', price: 0, change24h: 0, high24h: 0, low24h: 0, mcap: 0, holders: 0, supply: 21000000, history: [], volume: 0, lore: 'Bitcoin market reference', coingeckoId: 'bitcoin', isLive: true },
     { symbol: 'ETH', name: 'Ethereum', price: 0, change24h: 0, high24h: 0, low24h: 0, mcap: 0, holders: 0, supply: 120000000, history: [], volume: 0, lore: 'Ethereum market reference', coingeckoId: 'ethereum', isLive: true },
     { symbol: 'SOL', name: 'Solana', price: 0, change24h: 0, high24h: 0, low24h: 0, mcap: 0, holders: 0, supply: 600000000, history: [], volume: 0, lore: 'Solana market reference', coingeckoId: 'solana', isLive: true },
   ]);
 
   // Portfolio Holdings
-  const [portfolio, setPortfolio] = useState<Record<string, PortfolioHolding>>({
-    IT: { amount: 1500 },
-    GEORGIE: { amount: 300 },
-  });
+  const [portfolio, setPortfolio] = useState<Record<string, PortfolioHolding>>({});
 
   // Staking Vaults
   const [stakingData, setStakingData] = useState<{ IT: StakingPool; USD: StakingPool }>({
@@ -237,7 +234,7 @@ export default function App() {
 
   // Total Volume & IT Price
   const totalVolume = coins.reduce((acc, c) => acc + c.volume, 0);
-  const activeCoinPrice = coins.find((c) => c.symbol === 'IT')?.price || 6.66;
+  const activeCoinPrice = coins.find((c) => c.symbol === 'IT')?.price || 0;
 
   // Trade Execution with Protocol Royalty Cut
   const handleExecuteTrade = (
@@ -264,15 +261,7 @@ export default function App() {
       return;
     }
 
-    // Protocol Swap Royalty Cut
-    const tradeValueUSD = mode === 'buy' ? amount : amount * coin.price;
-    const protocolCutUSD = tradeValueUSD * (treasury.tradingFeePct / 100);
-
-    // Collect Royalty into Treasury
-    setTreasury((prev) => ({
-      ...prev,
-      accumulatedFeesUSD: prev.accumulatedFeesUSD + protocolCutUSD,
-    }));
+    // Local trade previews do not collect real protocol fees.
 
     if (mode === 'buy') {
       if (userUSD < amount) {
@@ -289,7 +278,7 @@ export default function App() {
 
       playTradeChime();
       showToast(
-        `Bought ${tokensBought.toFixed(2)} $${coinSymbol}! (Protocol Royalty: +$${protocolCutUSD.toFixed(2)} USD added to Treasury)`,
+        `Preview: ${tokensBought.toFixed(2)} ${coinSymbol} calculated. No on-chain trade or Treasury fee was collected.`,
         "success"
       );
     } else {
@@ -309,63 +298,21 @@ export default function App() {
 
       playTradeChime();
       showToast(
-        `Sold ${amount.toFixed(2)} $${coinSymbol} for $${usdGained.toFixed(2)} USD! (Protocol Royalty: +$${protocolCutUSD.toFixed(2)} USD added to Treasury)`,
+        `Preview: ${amount.toFixed(2)} ${coinSymbol} calculated at ${usdGained.toFixed(2)}. No on-chain trade or Treasury fee was collected.`,
         "success"
       );
     }
   };
 
-  // Deploy New Custom Coin
+  // On-chain token deployment remains disabled until the Base Sepolia wallet-signed flow is complete.
   const handleDeployCoin = (
-    name: string,
-    symbol: string,
-    supply: number,
-    price: number,
-    lore: string
+    _name: string,
+    _symbol: string,
+    _supply: number,
+    _price: number,
+    _lore: string
   ) => {
-    if (coins.some((c) => c.symbol === symbol)) {
-      showToast(`Token symbol $${symbol} already exists! Please choose a unique ticker.`, "error");
-      return;
-    }
-
-    const newCoin: Coin = {
-      symbol,
-      name,
-      price,
-      change24h: 0.0,
-      high24h: price * 1.1,
-      low24h: price * 0.9,
-      mcap: Math.round(price * supply),
-      holders: 1,
-      supply,
-      history: [price * 0.95, price],
-      volume: 45000,
-      lore: lore || 'User-deployed autonomous token asset.',
-      isUserDeployed: true,
-    };
-
-    setCoins((prev) => [...prev, newCoin]);
-
-    // Mint 10% initial supply to founder portfolio
-    const initialAirdrop = supply * 0.1;
-    setPortfolio((prev) => ({
-      ...prev,
-      [symbol]: { amount: (prev[symbol]?.amount || 0) + initialAirdrop },
-    }));
-
-    // Add Deployment Mint Fee to Treasury
-    setTreasury((prev) => ({
-      ...prev,
-      accumulatedFeesUSD: prev.accumulatedFeesUSD + prev.deploymentFeeUSD,
-      totalCoinsCreated: prev.totalCoinsCreated + 1,
-    }));
-
-    setSelectedSymbol(symbol);
-    setCurrentTab('exchange');
-    showToast(
-      `Compiled & deployed $${symbol}! +$${treasury.deploymentFeeUSD.toFixed(2)} Mint Fee collected to Treasury. Received ${initialAirdrop.toLocaleString()} founder tokens!`,
-      "success"
-    );
+    showToast('Token deployment is preview-only. No token was created and no deployment fee was collected. A verified Base Sepolia deployment and hardware-wallet signature flow are still required.', 'info');
   };
 
   // Update Treasury Settings
@@ -383,22 +330,9 @@ export default function App() {
     showToast("Ecosystem Monetization settings updated successfully!", "success");
   };
 
-  // Claim Treasury Revenue to User Wallet
+  // Treasury payouts are disabled until a connected hardware wallet signs them.
   const handleClaimTreasuryRevenue = () => {
-    const totalUSDToClaim = treasury.accumulatedFeesUSD + treasury.accumulatedFeesIT * activeCoinPrice;
-    if (totalUSDToClaim <= 0) {
-      showToast("No accumulated protocol earnings to claim right now.", "error");
-      return;
-    }
-
-    setUserUSD((prev) => prev + totalUSDToClaim);
-    setTreasury((prev) => ({
-      ...prev,
-      accumulatedFeesUSD: 0,
-      accumulatedFeesIT: 0,
-    }));
-
-    showToast(`Claimed $${totalUSDToClaim.toFixed(2)} USD in protocol earnings directly to your wallet! 🎉`, "success");
+    showToast('Treasury payouts are not enabled yet. Real payouts will require an explicit signature from your connected hardware wallet.', 'info');
   };
 
   // Staking Handlers
@@ -525,18 +459,14 @@ export default function App() {
     showToast(`Minted "${nft.name}" Digital Artifact!`, "success");
   };
 
-  // PayPal bonuses are fulfilled by the verified server webhook and treasury transfer, never by client state.
+  // PayPal token allocations remain pending; server-side fulfilment is paused until owner-signed Treasury payouts exist.
   const handleSubscribePayPal = (plan: SubscriptionPlan, subscriptionId: string) => {
     setActiveSubscription(plan.name);
     showToast(`${plan.name} linked (${subscriptionId.slice(0, 10)}…). Your ${plan.bonusIT.toLocaleString()} $IT allocation is pending PayPal webhook verification.`, "info");
   };
 
-  const handleDepositPayPalUSD = (amount: number) => {
-    const confirmed = window.confirm(`Open PayPal Checkout to deposit $${amount.toFixed(2)} USD?`);
-    if (confirmed) {
-      setUserUSD((prev) => prev + amount);
-      showToast(`Successfully deposited $${amount.toFixed(2)} USD via PayPal gateway!`, "success");
-    }
+  const handleDepositPayPalUSD = (_amount: number) => {
+    showToast('PayPal deposits are not connected to a real wallet balance in this build. No funds were taken or credited.', 'info');
   };
 
   // Fear Staking Vote Submission
@@ -552,23 +482,21 @@ export default function App() {
 
   // Portfolio Reset & Deposit
   const handleDeposit5000 = () => {
-    setUserUSD((prev) => prev + 5000);
-    showToast("Deposited $5,000.00 USD to wallet balance.", "success");
+    showToast('Demo cash deposits are disabled. No real USD balance or bank transfer is connected.', 'info');
   };
 
   const handleResetWallet = () => {
-    setUserUSD(10000.00);
-    setPortfolio({ IT: { amount: 1500 }, GEORGIE: { amount: 300 } });
+    setUserUSD(0);
+    setPortfolio({});
     setStakingData({ IT: { staked: 0, reward: 0 }, USD: { staked: 0, reward: 0 } });
     setLendingData({ depositedIT: 0, borrowedUSD: 0 });
-    showToast("Wallet and DeFi positions reset to initial state.", "success");
+    showToast("Local preview positions reset. No real wallet funds were changed.", "info");
   };
 
   // Jump Scare Survive Reward
   const handleSurviveJumpScare = () => {
     setIsJumpScareOpen(false);
-    setPortfolio((prev) => ({ ...prev, IT: { amount: (prev.IT?.amount || 0) + 50 } }));
-    showToast("Market shock survived! Received 50 bonus $IT Red Balloon reward.", "success");
+    showToast('Quest rewards are preview-only. No IT tokens were minted or credited.', 'info');
   };
 
   return (
@@ -618,9 +546,10 @@ export default function App() {
       {/* Main Viewport Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
         <OnChainStatus state={onChainState} walletAddress={walletAddress} />
+        <div role="status" className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/[0.05] px-4 py-3 text-xs leading-relaxed text-amber-100">Testnet / preview mode: only balances and transfers read from a verified Base Sepolia contract are on-chain data. Token deployment, staking, lending, bridge transfers, NFT minting, cash deposits and Treasury payouts are not enabled as real transactions yet. No sample balance or preview action represents money or tokens held in a wallet.</div>
         <RelayerStatusCard onNotify={showToast} />
         <ApiStatusCard />
-        <TreasuryStatusCard />
+        <TreasuryStatusCard walletAddress={walletAddress} />
         <PermitApprovalCard walletAddress={walletAddress} onNotify={showToast} />
         <SwapSafetyCard priceUsd={onChainState.priceUsd} liquidityUsd={onChainState.liquidityUsd} pairUrl={onChainState.pairUrl} />
         <AIAgentPanel state={onChainState} walletAddress={walletAddress} onNotify={showToast} />

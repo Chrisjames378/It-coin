@@ -1,0 +1,172 @@
+/* IT Coin visual refresh — presentation-only, no wallet or transaction logic. */
+:root {
+  color-scheme: dark;
+  --it-glass: rgba(13, 20, 26, .76);
+  --it-glass-strong: rgba(17, 27, 34, .94);
+  --it-border: rgba(148, 163, 184, .16);
+  --it-border-active: rgba(74, 222, 174, .38);
+  --it-mint: #72f0c2;
+  --it-blue: #7dd3fc;
+}
+html { scroll-padding-top: 7.5rem; }
+body {
+  background:
+    radial-gradient(ellipse at 50% -22%, rgba(16, 185, 129, .16), transparent 44rem),
+    radial-gradient(ellipse at 100% 42%, rgba(14, 165, 233, .075), transparent 34rem),
+    radial-gradient(ellipse at 0% 80%, rgba(16, 185, 129, .055), transparent 32rem),
+    #080b0e;
+}
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .18;
+  background: radial-gradient(circle at 1px 1px, rgba(148, 163, 184, .28) 1px, transparent 0);
+  background-size: 26px 26px;
+  mask-image: linear-gradient(to bottom, black, transparent 72%);
+}
+.it-site-header {
+  background: rgba(7, 12, 16, .88) !important;
+  border-bottom-color: rgba(148, 163, 184, .16) !important;
+  box-shadow: 0 14px 46px rgba(0, 0, 0, .24);
+  backdrop-filter: blur(22px) saturate(145%);
+}
+.it-site-header > div { max-width: 82rem; }
+.it-primary-nav {
+  scrollbar-width: none;
+  overscroll-behavior-inline: contain;
+  mask-image: linear-gradient(to right, transparent, black 12px, black calc(100% - 20px), transparent);
+  scroll-snap-type: x proximity;
+}
+.it-primary-nav::-webkit-scrollbar { display: none; }
+.it-nav-item {
+  min-height: 42px;
+  position: relative;
+  scroll-snap-align: start;
+  transition: color .18s ease, border-color .18s ease, background .18s ease, transform .18s ease;
+}
+.it-nav-item:hover { transform: translateY(-1px); }
+.it-nav-item[aria-current="page"] {
+  color: var(--it-mint);
+  border-color: var(--it-border-active);
+  background: linear-gradient(135deg, rgba(16, 185, 129, .16), rgba(56, 189, 248, .07));
+  box-shadow: inset 0 1px rgba(255,255,255,.04), 0 8px 26px rgba(16,185,129,.06);
+}
+.it-nav-item[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  height: 2px;
+  left: 15px;
+  right: 15px;
+  bottom: -1px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--it-mint), var(--it-blue));
+}
+.surface-card {
+  background: linear-gradient(145deg, rgba(19, 29, 36, .92), rgba(10, 16, 21, .88));
+  border-color: var(--it-border);
+  box-shadow: 0 20px 60px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.025);
+}
+.hero-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 86% 8%, rgba(16,185,129,.2), transparent 34%),
+    radial-gradient(ellipse at 8% 100%, rgba(56,189,248,.13), transparent 42%),
+    linear-gradient(128deg, #101d23 0%, #0d151b 54%, #10151b 100%);
+}
+.hero-panel::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 19rem;
+  height: 19rem;
+  right: -7rem;
+  top: -10rem;
+  border: 1px solid rgba(110, 231, 183, .16);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2rem rgba(110,231,183,.025), 0 0 0 4rem rgba(110,231,183,.018);
+}
+.primary-button {
+  background: linear-gradient(115deg, #80f2c5, #54d8bd 52%, #79d9f7);
+  box-shadow: 0 10px 28px rgba(16,185,129,.15), inset 0 1px rgba(255,255,255,.45);
+}
+.primary-button:focus-visible, header button:focus-visible {
+  outline: 2px solid var(--it-blue);
+  outline-offset: 3px;
+}
+.field-input { background: rgba(4, 9, 13, .72); border-color: rgba(148,163,184,.2); }
+.field-input:hover { border-color: rgba(148,163,184,.34); }
+.icon-tile {
+  border: 1px solid rgba(148,163,184,.12);
+  background: linear-gradient(145deg, rgba(255,255,255,.055), rgba(255,255,255,.015));
+}
+main .rounded-2xl, main .rounded-xl {
+  transition: border-color .22s ease, background-color .22s ease, box-shadow .22s ease, transform .22s ease;
+}
+main .rounded-2xl:hover { border-color: rgba(110,231,183,.2); }
+main svg { shape-rendering: geometricPrecision; }
+@media (min-width: 1024px) { main { padding-bottom: 3rem; } }
+@media (max-width: 640px) {
+  .it-site-header > div > div:first-child { height: 64px; }
+  .it-site-header .max-w-7xl { padding-inline: 12px; }
+  .it-primary-nav { margin-inline: -12px; padding-inline: 12px; }
+  .it-nav-item { min-height: 44px; }
+  .hero-panel { border-radius: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .primary-button, main .rounded-2xl, main .rounded-xl, .it-nav-item { transition: none; }
+}
+
+
+/* Primary coin identity: antique silver relief, inspired by the user's first concept. */
+.it-coin-mark {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border-radius: 50%;
+  color: #e5e7eb;
+  background:
+    radial-gradient(circle at 34% 25%, rgba(255,255,255,.32), transparent 23%),
+    radial-gradient(circle at 50% 42%, #424950 0%, #20262c 48%, #090d11 72%);
+  border: 2px solid #8b949c;
+  box-shadow: inset 0 0 0 2px #171c21, inset 0 0 0 3px rgba(210,218,225,.38),
+    inset 0 -5px 9px rgba(0,0,0,.72), 0 5px 16px rgba(0,0,0,.48);
+  transition: transform .2s ease, filter .2s ease;
+}
+.it-coin-mark::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(226,232,240,.46);
+  border-radius: 50%;
+  box-shadow: inset 0 0 8px rgba(0,0,0,.7);
+}
+.it-coin-mark::after {
+  content: "✦";
+  position: absolute;
+  top: 3px;
+  right: 7px;
+  font-size: 7px;
+  color: #cbd5e1;
+  text-shadow: 0 1px 3px #000;
+}
+.it-coin-mark span {
+  position: relative;
+  z-index: 1;
+  font-family: 'Creepster', cursive;
+  font-size: 19px;
+  line-height: 1;
+  letter-spacing: -.06em;
+  color: #e2e8f0;
+  text-shadow: 0 2px 2px #000, 0 0 8px rgba(226,232,240,.28);
+}
+.it-coin-mark:hover { transform: rotate(-5deg) scale(1.04); filter: brightness(1.14); }
+.it-wordmark { text-shadow: 0 2px 12px rgba(203,213,225,.12); }
+@media (prefers-reduced-motion: reduce) { .it-coin-mark { transition: none; } }

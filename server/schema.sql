@@ -90,3 +90,91 @@ create table if not exists auth_sessions (
 
 create index if not exists auth_sessions_address_idx
   on auth_sessions (address, expires_at desc);
+
+
+-- Durable Base Sepolia Transfer event index. Event identity is chain + token + tx + log index.
+create table if not exists chain_indexer_state (
+  chain_id integer not null,
+  token_address text not null,
+  last_scanned_block bigint not null,
+  index_start_block bigint not null default 0,
+  last_scanned_hash text,
+  last_error text,
+  updated_at timestamptz not null default now(),
+  primary key (chain_id, token_address)
+);
+
+create table if not exists chain_transfer_events (
+  chain_id integer not null,
+  token_address text not null,
+  transaction_hash text not null,
+  log_index integer not null,
+  block_number bigint not null,
+  block_hash text not null,
+  from_address text not null,
+  to_address text not null,
+  amount_base_units numeric(78, 0) not null,
+  finalized boolean not null default false,
+  indexed_at timestamptz not null default now(),
+  primary key (chain_id, token_address, transaction_hash, log_index)
+);
+
+create index if not exists chain_transfer_events_from_block_idx
+  on chain_transfer_events (chain_id, token_address, from_address, block_number desc);
+
+create index if not exists chain_transfer_events_to_block_idx
+  on chain_transfer_events (chain_id, token_address, to_address, block_number desc);
+
+
+-- Outbound Revolt bot notifications. Message bodies and bot tokens are never persisted.
+create table if not exists revolt_notification_events (
+  event_id text primary key,
+  event_type text not null,
+  status text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  provider_message_id text,
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists revolt_notification_events_created_idx
+  on revolt_notification_events (created_at desc);
+
+
+alter table chain_indexer_state add column if not exists index_start_block bigint not null default 0;
+
+
+-- Stoat wallet ownership challenges. Only nonce hashes are persisted.
+create table if not exists stoat_wallet_link_challenges (
+  nonce_hash text primary key check (nonce_hash ~ '^[a-f0-9]{64}$'),
+  stoat_user_id text not null,
+  wallet_address text not null,
+  domain text not null,
+  issued_at timestamptz not null,
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (expires_at > issued_at),
+  check (expires_at <= issued_at + interval '10 minutes')
+);
+
+create index if not exists stoat_wallet_link_challenges_expiry_idx
+  on stoat_wallet_link_challenges (expires_at);
+
+create table if not exists stoat_wallet_links (
+  stoat_user_id text primary key,
+  wallet_address text not null unique,
+  chain_id integer not null check (chain_id = 84532),
+  linked_at timestamptz not null default now()
+);
+
+
+-- Durable per-user command throttling shared by all Stoat gateway worker instances.
+create table if not exists stoat_command_rate_limits (
+  stoat_user_id text not null,
+  command_kind text not null check (command_kind in ('help', 'holder', 'link')),
+  window_started_at timestamptz not null,
+  request_count integer not null check (request_count >= 1),
+  updated_at timestamptz not null default now(),
+  primary key (stoat_user_id, command_kind)
+);

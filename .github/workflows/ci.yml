@@ -20,6 +20,21 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run test:indexer
+      - run: npm run test:rpc
+      - run: npm run test:auth
+      - run: npm run test:revolt
+      - run: npm run test:stoat-holder
+      - run: npm run test:stoat-auth
+      - run: npm run test:stoat-gateway
+      - run: npm run test:stoat-gateway-worker
+      - run: npm run test:stoat-commands
+      - run: npm run test:stoat-command-handler
+      - run: npm run test:stoat-reply
+      - run: npm run test:stoat-integration
+      - run: npm run test:stoat-runtime-config
+      - run: npm run test:stoat-rate-limit
+      - run: npm run test:revolt:db
       - run: npm run build
       - run: git diff --check
 
@@ -45,9 +60,38 @@ jobs:
       - run: npm run audit:report
         working-directory: mobile
 
+
+  indexer-db:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: itcoin_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d itcoin_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/itcoin_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:indexer:db
+      - run: npm run test:revolt:db
+
   containers:
     runs-on: ubuntu-latest
-    needs: validate
+    needs: [validate, indexer-db]
     steps:
       - uses: actions/checkout@v4
       - run: docker build --target web -t it-coin-web:${{ github.sha }} .
