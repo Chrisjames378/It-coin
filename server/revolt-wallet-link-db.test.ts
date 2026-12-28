@@ -274,3 +274,31 @@ test('nonce submission rejects invalid signatures without consuming the challeng
     client.release();
   }
 });
+
+
+test('concurrent submissions of the same nonce can link only once', { skip: !enabled }, async () => {
+  const concurrencyWallet = privateKeyToAccount('0x4444444444444444444444444444444444444444444444444444444444444444');
+  const userId = `${userPrefix}_http_race`;
+  const client = await pool!.connect();
+  let hash = '';
+  try {
+    await client.query('begin');
+    const challenge = await createRevoltWalletLinkChallenge(client, {
+      domain, revoltUserId: userId, walletAddress: concurrencyWallet.address,
+    });
+    hash = (await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex');
+    nonceHashes.push(hash);
+    await client.query('commit');
+    const signature = await concurrencyWallet.signMessage({ message: formatRevoltWalletLinkMessage(challenge) });
+    const outcomes = await Promise.all([
+      submitRevoltWalletLinkSignature(pool!, challenge.nonce, signature),
+      submitRevoltWalletLinkSignature(pool!, challenge.nonce, signature),
+    ]);
+    assert.equal(outcomes.filter((result) => result.linked).length, 1);
+    assert.equal(outcomes.filter((result) => !result.linked).length, 1);
+    const linked = await pool!.query('select wallet_address from stoat_wallet_links where stoat_user_id = $1', [userId]);
+    assert.equal(linked.rowCount, 1);
+  } finally {
+    client.release();
+  }
+});
