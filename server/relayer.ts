@@ -25,6 +25,8 @@ import { createWalletSessionToken, verifyWalletSessionToken } from './wallet-ses
 import { revokeWalletSession } from './wallet-session-revocation.js';
 import { startChainIndexer } from './chain-indexer.js';
 import { submitRevoltWalletLinkSignature } from './revolt-wallet-link.js';
+import { createStoatGatewayIntegration } from './stoat-gateway-integration.js';
+import { readStoatGatewayRuntimeConfig } from './stoat-gateway-runtime-config.js';
 
 const required = (name: string) => {
   const value = process.env[name];
@@ -47,6 +49,7 @@ const redis = new Redis(required('REDIS_URL'), { maxRetriesPerRequest: 2 });
 const ai = process.env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }) : null;
 const app = express();
 let chainIndexer: ReturnType<typeof startChainIndexer> | null = null;
+let stoatGateway: ReturnType<typeof createStoatGatewayIntegration> | null = null;
 const allowedOrigins = (process.env.RELAYER_ALLOWED_ORIGINS || process.env.APP_ORIGIN || 'http://localhost:3000').split(',').map((origin) => origin.trim()).filter(Boolean);
 app.use(cors({ origin: (origin, callback) => {
   if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
@@ -852,6 +855,22 @@ app.get('/api/permit/:requestId', async (req: Request, res: Response) => {
 const port = Number(process.env.PORT || process.env.RELAYER_PORT || 8787);
 ensureSchema().then(() => {
   chainIndexer = startChainIndexer();
+  const stoatConfig = readStoatGatewayRuntimeConfig(process.env);
+  if (stoatConfig) {
+    stoatGateway = createStoatGatewayIntegration({
+      gateway: stoatConfig.gateway,
+      commands: {
+        pool,
+        chainClient: publicClient,
+        configuredServerId: stoatConfig.gateway.serverId,
+        walletLinkDomain: stoatConfig.walletLinkDomain,
+        tokenAddress,
+        minimumHolderBalanceBaseUnits: stoatConfig.minimumHolderBalanceBaseUnits,
+      },
+    });
+    stoatGateway.start();
+    console.log('Stoat gateway integration enabled.');
+  }
   const server = app.listen(port, () => console.log(`IT Coin relayer listening on :${port}`));
   const automationInterval = setInterval(() => void processDueAutomations(), 60_000);
   void processDueAutomations();
@@ -867,6 +886,7 @@ ensureSchema().then(() => {
     console.log(`received ${signal}; shutting down relayer`);
     clearInterval(automationInterval);
     chainIndexer?.stop();
+    stoatGateway?.stop();
 
     // Keep a hard deadline so an idle keep-alive or stuck dependency cannot
     // prevent the container from terminating during a deploy or restart.
