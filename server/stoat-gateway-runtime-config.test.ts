@@ -32,3 +32,21 @@ test('enabled Stoat runtime rejects missing credentials and invalid thresholds',
   assert.throws(() => readStoatGatewayRuntimeConfig({ ...enabled, STOAT_MINIMUM_HOLDER_BALANCE_BASE_UNITS: '1.5' }), /positive integer/i);
   assert.throws(() => readStoatGatewayRuntimeConfig({ ...enabled, STOAT_WALLET_LINK_DOMAIN: 'https://evil.example/path' }), /valid hostname/i);
 });
+
+
+test('rejects unsafe gateway destinations before constructing the worker', () => {
+  for (const url of [
+    'wss://evil.example/events',
+    'wss://stoat.chat.evil.example/events',
+    'wss://user:pass@stoat.chat/events',
+    'wss://stoat.chat:9443/events',
+    'wss://stoat.chat/events?token=secret',
+    'wss://stoat.chat/events?version=2',
+    'ws://stoat.chat/events',
+  ]) {
+    assert.throws(
+      () => readStoatGatewayRuntimeConfig({ ...enabled, STOAT_GATEWAY_URL: url }),
+      /canonical Stoat Events WSS endpoint/i,
+    );
+  }
+});
