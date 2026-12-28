@@ -38,3 +38,26 @@ export async function getStoatHolderSnapshot(
   });
   return { linked: true, walletAddress, chainId: 84532, balance: balance.toString() };
 }
+
+/**
+ * Evaluate a read-only holder snapshot against a configured minimum balance.
+ * Threshold is expressed in raw ERC-20 base units to avoid decimal ambiguity.
+ */
+export function evaluateStoatHolderEligibility(
+  snapshot: { linked: false } | { linked: true; balance: string },
+  minimumBalanceBaseUnits: string,
+): { eligible: false; reason: 'wallet_not_linked' | 'invalid_threshold' | 'below_threshold' }
+ | { eligible: true; reason: 'threshold_met'; balance: string } {
+  if (!/^\\d+$/.test(minimumBalanceBaseUnits)) {
+    return { eligible: false, reason: 'invalid_threshold' };
+  }
+  if (!snapshot.linked) return { eligible: false, reason: 'wallet_not_linked' };
+  if (!/^\\d+$/.test(snapshot.balance)) {
+    return { eligible: false, reason: 'below_threshold' };
+  }
+  const balance = BigInt(snapshot.balance);
+  if (balance < BigInt(minimumBalanceBaseUnits)) {
+    return { eligible: false, reason: 'below_threshold' };
+  }
+  return { eligible: true, reason: 'threshold_met', balance: balance.toString() };
+}
