@@ -14,6 +14,7 @@ import {
   STOAT_WALLET_COMMAND_HELP,
 } from './stoat-wallet-commands.js';
 import type { StoatGatewayEvent } from './stoat-gateway-identity.js';
+import { consumeStoatCommandRateLimit } from './stoat-command-rate-limit.js';
 
 export interface StoatCommandPrincipal {
   userId: string;
@@ -41,6 +42,7 @@ export function createStoatWalletCommandHandler(config: StoatCommandHandlerConfi
     if (event.type !== 'Message' || typeof event.content !== 'string') return;
     const command = parseStoatWalletCommand(event.content);
     if (!command) return;
+    if (!await consumeStoatCommandRateLimit(config.pool, principal.userId, command.kind)) return;
 
     if (command.kind === 'help') {
       await config.onReply(principal, STOAT_WALLET_COMMAND_HELP);
