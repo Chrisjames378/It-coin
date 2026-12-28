@@ -103,7 +103,7 @@ main .rounded-2xl:hover { border-color: rgba(110,231,183,.2); }
 main svg { shape-rendering: geometricPrecision; }
 @media (min-width: 1024px) { main { padding-bottom: 3rem; } }
 @media (max-width: 640px) {
-  .it-site-header .h-\\[72px\\] { height: 64px; }
+  .it-site-header > div > div:first-child { height: 64px; }
   .it-site-header .max-w-7xl { padding-inline: 12px; }
   .it-primary-nav { margin-inline: -12px; padding-inline: 12px; }
   .it-nav-item { min-height: 44px; }
