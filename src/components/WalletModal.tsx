@@ -103,8 +103,8 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
   const shortAddress = address ? `${address.slice(0, 6)}…${address.slice(-4)}` : null;
 
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-[#10151b] border border-white/10 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-5">
+    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+      <div className="bg-[#10151b] border border-white/10 rounded-3xl p-4 sm:p-6 max-w-md w-full max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain shadow-2xl space-y-5 my-auto">
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
           <div>
             <p className="eyebrow text-emerald-300">Wallet access</p>
