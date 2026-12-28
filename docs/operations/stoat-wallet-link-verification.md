@@ -123,3 +123,14 @@ Focused tests use a fake socket and cover authentication sequencing, message gat
 The `server/stoat-wallet-commands.ts` module recognizes only three exact command forms: wallet-link challenge request, read-only holder status, and help. Wallet addresses are checksummed and the zero address is rejected. Unknown, malformed, oversized, or extra-argument messages are ignored.
 
 The parser is intentionally side-effect free. The gateway application handler must first obtain the actor/server principal from the authenticated gateway worker, confirm the configured server, and apply per-user rate limits. A future command handler may then create a challenge bound to that authenticated Stoat user. It must never accept a Stoat user ID from command text and must never request private keys or seed phrases. Holder status remains read-only; this command parser does not grant or revoke roles.
+
+
+## Authenticated Stoat command application bridge
+
+The `server/stoat-wallet-command-handler.ts` module connects the gateway worker's trusted `{userId, serverId}` principal to the strict command parser. It rejects messages outside the configured server and ignores non-message/unknown commands.
+
+- `!itcoin help` returns the safety instructions.
+- `!itcoin link <address>` creates a short-lived challenge inside a PostgreSQL transaction, bound to the gateway-authenticated Stoat user ID. Existing per-user/per-wallet challenge issuance limits remain active. The reply includes a message to sign and directs the user to submit the signature through the secure wallet-link page.
+- `!itcoin holder` performs a Base Sepolia-only, read-only balance check and reports the result. It does not grant or revoke roles.
+
+The outbound reply transport is injected and is not yet wired to a live Stoat REST client. The handler is not started by the relayer automatically. Before live activation, configure the gateway secret and IDs privately, implement and test the provider-specific outbound message API, add durable command rate limiting, and connect the wallet-link page's authenticated signature submission endpoint. The handler never accepts a Stoat identity from message text and never requests a private key or seed phrase.
