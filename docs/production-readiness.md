@@ -78,6 +78,8 @@ npm ci
 npm run lint
 npm run test:indexer
 npm run test:auth
+# Run PostgreSQL integration tests when TEST_DATABASE_URL points to an isolated test database.
+npm run test:indexer:db
 npm run build
 npm run typecheck --if-present
 git diff --check
@@ -90,7 +92,7 @@ docker build --target web -t it-coin-web:test .
 docker build --target relayer -t it-coin-relayer:test .
 ```
 
-The CI workflow currently validates server lint, indexer helper tests, wallet-auth tests, and the web build; it separately checks mobile TypeScript, Expo Doctor, and dependency audits, and builds both container targets. A skipped publish job is not a deployment.
+The CI workflow validates server lint, indexer helper tests, wallet-auth tests, and the web build; it runs PostgreSQL persistence integration tests against a disposable PostgreSQL 16 service; it separately checks mobile TypeScript, Expo Doctor, and dependency audits, and builds both container targets. A skipped publish job is not a deployment.
 
 ## Approval boundary
 
