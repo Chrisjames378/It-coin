@@ -30,7 +30,7 @@ test('extracts a principal only from a valid message in the configured server', 
   const index = new Map([['channel1', 'server1']]);
   assert.deepEqual(stoatMessagePrincipal(true, {
     type: 'Message', author: 'member1', channel: 'channel1',
-  }, index, 'bot1'), { userId: 'member1', serverId: 'server1' });
+  }, index, 'bot1'), { userId: 'member1', serverId: 'server1', channelId: 'channel1' });
 });
 
 test('rejects unauthenticated, bot-authored, malformed and unmapped messages', () => {
