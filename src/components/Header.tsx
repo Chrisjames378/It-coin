@@ -27,7 +27,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab, onSelectTab, userUSD
         </div>
         <div className="flex items-center space-x-2 text-xs">
           <div className="hidden xl:flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.03] px-3 py-2"><Radio className="w-3.5 h-3.5 text-emerald-400" /><span className="text-slate-400">Live feed</span><span className="text-emerald-300 font-mono">${totalVolume.toLocaleString()}</span></div>
-          <div className="hidden lg:block rounded-xl border border-white/10 bg-white/[.03] px-3 py-2 font-mono text-slate-300">${userUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+          <div className="hidden lg:flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.03] px-3 py-2 font-mono text-slate-300"><span className="text-[9px] uppercase tracking-wider text-slate-500">Preview USD</span>${userUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
           <button onClick={onToggleAudio} className="p-2 rounded-xl border border-white/10 text-slate-400 hover:text-white transition">{audioEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}</button>
           <button onClick={onOpenWalletModal} className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 ${connectedWallet ? 'bg-emerald-400 text-[#04130e]' : 'bg-white text-[#07100c] hover:bg-emerald-300'}`}><Wallet className="w-3.5 h-3.5" /><span>{connectedWallet ? 'Wallet connected' : 'Connect wallet'}</span></button>
         </div>
