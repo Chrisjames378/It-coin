@@ -19,6 +19,7 @@ import {
   type Hex,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import type { PoolClient } from 'pg';
 import { pool, ensureSchema } from './db.js';
 import { startChainIndexer } from './chain-indexer.js';
 
@@ -305,7 +306,7 @@ let automationTickRunning = false;
 async function processDueAutomations() {
   if (automationTickRunning || !ai) return;
   automationTickRunning = true;
-  let client: Awaited<ReturnType<typeof pool.connect>> | undefined;
+  let client: PoolClient | null = null;
   let lockAcquired = false;
   try {
     client = await pool.connect();
