@@ -72,3 +72,19 @@ CI runs the focused holder tests alongside the wallet-link tests. Current tests 
 ## Token contract configuration boundary
 
 The holder snapshot function accepts a `configuredTokenAddress` supplied by trusted server configuration. Any future HTTP or Stoat command handler must load this value from the server-side `IT_TOKEN_ADDRESS` environment setting (validated at startup) and must never forward a token address supplied by a browser, chat command, or webhook payload. The current helper remains read-only and is not itself an authenticated endpoint. Configure the address only after confirming the official IT-Coin Base Sepolia test token deployment; do not substitute a guessed contract address.
+
+
+## Authenticated Stoat request boundary
+
+The new `server/stoat-authenticated-identity.ts` middleware is a fail-closed boundary for future Stoat commands and callbacks. It accepts a provider verifier supplied by the application, requires a verified actor and server ID, and rejects identities outside the server ID configured by the operator. The verified principal is written to Express response locals; request-body, query-string, and unsigned-header identity values are not used.
+
+**Important limitation:** this is not a Stoat cryptographic verifier or a live Stoat integration. The provider adapter still must verify the actual Stoat-authenticated request using the currently supported Stoat API/bot authentication mechanism and return the verified actor and server. Do not wire an adapter that simply copies IDs from the incoming payload. Until that adapter is implemented and tested against the live provider, wallet-link commands and role changes must remain disabled.
+
+Focused tests cover missing identity, verifier exceptions, malformed IDs, and server mismatch:
+
+```bash
+npm run test:stoat-auth
+npm run lint
+```
+
+The tests use a mocked provider verifier and do not establish live Stoat authentication.
