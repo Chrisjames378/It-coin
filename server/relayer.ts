@@ -436,16 +436,19 @@ app.get('/api/status', async (_req, res) => {
   return res.status(ok ? 200 : 503).json({ ok, chainId, updatedAt: Date.now(), services });
 });
 
-app.get('/api/treasury/status', async (_req, res) => {
-  if (!treasuryAddress) return res.status(503).json({ configured: false, custody: 'external-hardware-wallet', signingEnabled: false, error: 'Set the public IT_TREASURY_ADDRESS to enable read-only Treasury balance monitoring.' });
+app.get('/api/treasury/status', async (req, res) => {
+  const requestedAddress = typeof req.query.address === 'string' ? walletAddressSchema.safeParse(req.query.address) : null;
+  if (requestedAddress && !requestedAddress.success) return res.status(400).json({ configured: false, error: 'Invalid Treasury wallet address.' });
+  const address = requestedAddress?.success ? getAddress(requestedAddress.data) : treasuryAddress;
+  if (!address) return res.status(503).json({ configured: false, custody: 'external-hardware-wallet', signingEnabled: false, error: 'Connect your hardware wallet or set the public IT_TREASURY_ADDRESS for read-only Treasury monitoring.' });
   try {
     const [tokenBalance, nativeBalance] = await Promise.all([
-      publicClient.readContract({ address: tokenAddress, abi: balanceOfAbi, functionName: 'balanceOf', args: [treasuryAddress] }),
-      publicClient.getBalance({ address: treasuryAddress }),
+      publicClient.readContract({ address: tokenAddress, abi: balanceOfAbi, functionName: 'balanceOf', args: [address] }),
+      publicClient.getBalance({ address }),
     ]);
-    return res.json({ configured: true, custody: 'external-hardware-wallet', signingEnabled: false, address: treasuryAddress, chainId, tokenAddress, itBalance: formatUnits(tokenBalance, 18), nativeBalance: formatUnits(nativeBalance, 18), updatedAt: Date.now() });
+    return res.json({ configured: true, custody: 'external-hardware-wallet', signingEnabled: false, address, chainId, tokenAddress, itBalance: formatUnits(tokenBalance, 18), nativeBalance: formatUnits(nativeBalance, 18), updatedAt: Date.now() });
   } catch (error) {
-    return res.status(502).json({ configured: true, custody: 'external-hardware-wallet', signingEnabled: false, error: error instanceof Error ? error.message : 'Treasury status unavailable.' });
+    return res.status(502).json({ configured: true, custody: 'external-hardware-wallet', signingEnabled: false, address, error: error instanceof Error ? error.message : 'Treasury status unavailable.' });
   }
 });
 
