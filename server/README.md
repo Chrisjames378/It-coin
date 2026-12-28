@@ -87,3 +87,8 @@ Stoat is the current name for the Revolt platform. The service targets the curre
 Configure `REVOLT_BOT_TOKEN`, `REVOLT_ALERT_CHANNEL_ID`, `REVOLT_API_BASE`, and a separate `REVOLT_NOTIFY_ADMIN_TOKEN` only in server-side secret storage. The integration uses the Revolt bot-token header and the channel message endpoint. The implementation follows Stoat's current [API authentication documentation](https://developers.stoat.chat/developers/api/authentication/) for the `X-Bot-Token` header and the [Stoat migration guide](https://developers.stoat.chat/developers/stoat-migration-guide/) for the current API base URL. The API supports `GET /users/@me` and `POST /channels/:id/messages`.
 
 The owner must manually create the Revolt server, register the bot, invite it with only the required message permissions, and supply the channel ID. No Revolt account, server, bot, or token has been created by this code. Inbound bot commands, wallet-to-Revolt signed identity verification, holder-role reconciliation, and automated event subscriptions are still outstanding.
+
+
+### Stoat inbound command throttling
+
+Inbound `!itcoin help`, `!itcoin holder`, and `!itcoin link` commands are gated by a PostgreSQL-backed per-user, per-command sliding window (default: 10 requests per 60 seconds). A conditional UPSERT enforces the limit atomically across multiple gateway workers; throttled commands are silently dropped. The database schema must be applied before enabling the command handler. The limit is an abuse-control baseline, not a substitute for authenticated Stoat gateway identity or provider-side permissions.
