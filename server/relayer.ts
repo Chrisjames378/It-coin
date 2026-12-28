@@ -655,7 +655,8 @@ app.post('/api/ai/agent', redisRateLimit, async (req, res) => {
   }
 });
 
-app.get('/api/ai/automations', async (_req, res) => {
+app.get('/api/ai/automations', async (req, res) => {
+  if (!requireAutomationAdmin(req, res)) return;
   try {
     const result = await pool.query(`select automation_id, name, agent, cadence_seconds, enabled, next_run_at, last_run_at, created_at, updated_at from ai_automations order by created_at desc`);
     return res.json({ configured: Boolean(process.env.AUTOMATION_ADMIN_TOKEN), automations: result.rows });
@@ -693,6 +694,7 @@ app.post('/api/ai/automations/:automationId/run', async (req, res) => {
 });
 
 app.get('/api/ai/automations/:automationId/runs', async (req, res) => {
+  if (!requireAutomationAdmin(req, res)) return;
   const automationId = automationIdSchema.safeParse(req.params.automationId);
   if (!automationId.success) return res.status(400).json({ error: 'Invalid automation ID.' });
   const result = await pool.query('select run_id, automation_id, status, agent, output_text, error, started_at, finished_at from ai_automation_runs where automation_id = $1 order by started_at desc limit 20', [automationId.data]);
