@@ -1,0 +1,103 @@
+/* IT Coin visual refresh — presentation-only, no wallet or transaction logic. */
+:root {
+  color-scheme: dark;
+  --it-glass: rgba(13, 20, 26, .76);
+  --it-glass-strong: rgba(17, 27, 34, .94);
+  --it-border: rgba(148, 163, 184, .16);
+  --it-border-active: rgba(74, 222, 174, .38);
+  --it-mint: #72f0c2;
+  --it-blue: #7dd3fc;
+}
+html { scroll-padding-top: 7.5rem; }
+body {
+  background:
+    radial-gradient(ellipse at 50% -22%, rgba(16, 185, 129, .16), transparent 44rem),
+    radial-gradient(ellipse at 100% 42%, rgba(14, 165, 233, .075), transparent 34rem),
+    radial-gradient(ellipse at 0% 80%, rgba(16, 185, 129, .055), transparent 32rem),
+    #080b0e;
+}
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .18;
+  background: radial-gradient(circle at 1px 1px, rgba(148, 163, 184, .28) 1px, transparent 0);
+  background-size: 26px 26px;
+  mask-image: linear-gradient(to bottom, black, transparent 72%);
+}
+header {
+  background: rgba(7, 12, 16, .82) !important;
+  border-bottom-color: rgba(148, 163, 184, .16) !important;
+  box-shadow: 0 14px 46px rgba(0, 0, 0, .24);
+}
+header nav button { min-height: 40px; }
+header nav button[aria-current="page"] {
+  color: var(--it-mint);
+  border-color: var(--it-border-active);
+  background: linear-gradient(135deg, rgba(16, 185, 129, .16), rgba(56, 189, 248, .07));
+  box-shadow: inset 0 1px rgba(255,255,255,.04), 0 8px 26px rgba(16,185,129,.06);
+}
+.surface-card {
+  background: linear-gradient(145deg, rgba(19, 29, 36, .92), rgba(10, 16, 21, .88));
+  border-color: var(--it-border);
+  box-shadow: 0 20px 60px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.025);
+}
+.hero-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 86% 8%, rgba(16,185,129,.2), transparent 34%),
+    radial-gradient(ellipse at 8% 100%, rgba(56,189,248,.13), transparent 42%),
+    linear-gradient(128deg, #101d23 0%, #0d151b 54%, #10151b 100%);
+}
+.hero-panel::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 19rem;
+  height: 19rem;
+  right: -7rem;
+  top: -10rem;
+  border: 1px solid rgba(110, 231, 183, .16);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2rem rgba(110,231,183,.025), 0 0 0 4rem rgba(110,231,183,.018);
+}
+.primary-button {
+  background: linear-gradient(115deg, #80f2c5, #54d8bd 52%, #79d9f7);
+  box-shadow: 0 10px 28px rgba(16,185,129,.15), inset 0 1px rgba(255,255,255,.45);
+}
+.primary-button:focus-visible, header button:focus-visible {
+  outline: 2px solid var(--it-blue);
+  outline-offset: 3px;
+}
+.field-input {
+  background: rgba(4, 9, 13, .72);
+  border-color: rgba(148,163,184,.2);
+}
+.field-input:hover { border-color: rgba(148,163,184,.34); }
+.icon-tile {
+  border: 1px solid rgba(148,163,184,.12);
+  background: linear-gradient(145deg, rgba(255,255,255,.055), rgba(255,255,255,.015));
+}
+main .rounded-2xl, main .rounded-xl {
+  transition: border-color .22s ease, background-color .22s ease, box-shadow .22s ease, transform .22s ease;
+}
+main .rounded-2xl:hover {
+  border-color: rgba(110,231,183,.2);
+}
+main svg { shape-rendering: geometricPrecision; }
+@media (min-width: 1024px) {
+  main { padding-bottom: 3rem; }
+}
+@media (max-width: 640px) {
+  header .h-\[72px\] { height: 64px; }
+  header nav { margin-inline: -1rem; padding-inline: 1rem; }
+  header nav button { min-height: 42px; }
+  .hero-panel { border-radius: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .primary-button, main .rounded-2xl, main .rounded-xl { transition: none; }
+}
