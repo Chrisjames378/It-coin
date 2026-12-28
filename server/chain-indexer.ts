@@ -2,6 +2,7 @@ import { getAddress, parseAbiItem, type Address } from 'viem';
 import { createPublicClient, defineChain, http } from 'viem';
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
+import { getInitialCursor, getNextBlockRange, getRewindBlock, getSafeTip, hasCanonicalHash } from './chain-indexer-utils.js';
 
 const transferEvent = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
 const confirmationDepth = BigInt(Math.max(1, Number(process.env.IT_INDEXER_CONFIRMATIONS || 12)));
@@ -53,12 +54,9 @@ export function startChainIndexer() {
       if (!locked) return;
 
       const latestBlock = await config.client.getBlockNumber();
-      const safeTip = latestBlock > confirmationDepth ? latestBlock - confirmationDepth : 0n;
+      const safeTip = getSafeTip(latestBlock, confirmationDepth);
       const startBlock = BigInt(Math.max(0, Number(process.env.IT_INDEXER_START_BLOCK || 0)));
-      const initialBlock = safeTip > 2000n ? safeTip - 2000n : 0n;
-
-      const firstBlock = startBlock > 0n ? startBlock : initialBlock;
-      const initialCursor = firstBlock > 0n ? firstBlock - 1n : 0n;
+      const initialCursor = getInitialCursor(startBlock, safeTip);
       await db.query(
         `insert into chain_indexer_state (chain_id, token_address, last_scanned_block)
          values ($1, $2, $3) on conflict (chain_id, token_address) do nothing`,
@@ -74,27 +72,33 @@ export function startChainIndexer() {
 
       if (cursor > 0n && storedHash) {
         const canonical = await config.client.getBlock({ blockNumber: cursor });
-        if (canonical.hash?.toLowerCase() !== storedHash.toLowerCase()) {
-          const rewindTo = cursor > 12n ? cursor - 12n : 0n;
+        if (!hasCanonicalHash(storedHash, canonical.hash)) {
+          const rewindTo = getRewindBlock(cursor);
           const rewindBlock = await config.client.getBlock({ blockNumber: rewindTo });
           await db.query('begin');
-          await db.query(
-            'delete from chain_transfer_events where chain_id = $1 and token_address = $2 and block_number > $3',
-            [config.chainId, config.tokenAddress.toLowerCase(), rewindTo.toString()],
-          );
-          await db.query(
-            `update chain_indexer_state set last_scanned_block = $3, last_scanned_hash = $4,
-             last_error = null, updated_at = now() where chain_id = $1 and token_address = $2`,
-            [config.chainId, config.tokenAddress.toLowerCase(), rewindTo.toString(), rewindBlock.hash],
-          );
-          await db.query('commit');
-          cursor = rewindTo;
+          try {
+            await db.query(
+              'delete from chain_transfer_events where chain_id = $1 and token_address = $2 and block_number > $3',
+              [config.chainId, config.tokenAddress.toLowerCase(), rewindTo.toString()],
+            );
+            await db.query(
+              `update chain_indexer_state set last_scanned_block = $3, last_scanned_hash = $4,
+               last_error = null, updated_at = now() where chain_id = $1 and token_address = $2`,
+              [config.chainId, config.tokenAddress.toLowerCase(), rewindTo.toString(), rewindBlock.hash],
+            );
+            await db.query('commit');
+            cursor = rewindTo;
+          } catch (error) {
+            await db.query('rollback');
+            throw error;
+          }
         }
       }
 
-      while (!stopped && cursor < safeTip) {
-        const fromBlock = cursor + 1n;
-        const toBlock = fromBlock + chunkSize - 1n > safeTip ? safeTip : fromBlock + chunkSize - 1n;
+      while (!stopped) {
+        const range = getNextBlockRange(cursor, safeTip, chunkSize);
+        if (!range) break;
+        const { fromBlock, toBlock } = range;
         const logs = await config.client.getLogs({
           address: config.tokenAddress,
           event: transferEvent,
