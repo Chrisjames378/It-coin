@@ -14,9 +14,9 @@ export type StoatWalletCommand =
 export function parseStoatWalletCommand(content: unknown): StoatWalletCommand | null {
   if (typeof content !== 'string' || content.length > 500) return null;
   const normalized = content.trim();
-  if (/^!itcoin\s+help$/i.test(normalized)) return { kind: 'help' };
-  if (/^!itcoin\s+holder(?:-status)?$/i.test(normalized)) return { kind: 'holder-status' };
-  const link = normalized.match(/^!itcoin\s+link\s+(0x[a-fA-F0-9]{40})$/i);
+  if (/^!itcoin[ \t]+help$/i.test(normalized)) return { kind: 'help' };
+  if (/^!itcoin[ \t]+holder(?:-status)?$/i.test(normalized)) return { kind: 'holder-status' };
+  const link = normalized.match(/^!itcoin[ \t]+link[ \t]+(0x[a-fA-F0-9]{40})$/i);
   if (!link) return null;
   try {
     const walletAddress = getAddress(link[1]);
