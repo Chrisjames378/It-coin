@@ -11,6 +11,8 @@ import {
   consumeRevoltWalletLinkChallenge,
   linkRevoltWalletForAuthenticatedStoatUser,
   pruneRevoltWalletLinkChallenges,
+  submitRevoltWalletLinkSignature,
+  formatRevoltWalletLinkMessage,
 } from './revolt-wallet-link.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -218,6 +220,55 @@ test('concurrent wallet-link attempts can consume a challenge only once', { skip
       [userId],
     );
     assert.equal(links.rowCount, 1);
+  } finally {
+    client.release();
+  }
+});
+
+
+test('HTTP-style nonce submission links only the identity stored with the challenge and is single-use', { skip: !enabled }, async () => {
+  const wallet = privateKeyToAccount('0x2222222222222222222222222222222222222222222222222222222222222222');
+  const userId = `${userPrefix}_http_submit`;
+  const client = await pool!.connect();
+  let hash = '';
+  try {
+    await client.query('begin');
+    const challenge = await createRevoltWalletLinkChallenge(client, {
+      domain, revoltUserId: userId, walletAddress: wallet.address,
+    });
+    hash = (await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex');
+    nonceHashes.push(hash);
+    await client.query('commit');
+    const signature = await wallet.signMessage({ message: formatRevoltWalletLinkMessage(challenge) });
+    const result = await submitRevoltWalletLinkSignature(pool!, challenge.nonce, signature);
+    assert.equal(result.linked, true);
+    assert.equal(result.stoatUserId, userId);
+    assert.equal(result.walletAddress, wallet.address);
+    assert.deepEqual(await submitRevoltWalletLinkSignature(pool!, challenge.nonce, signature), { linked: false });
+    const storedLink = await pool!.query('select wallet_address from stoat_wallet_links where stoat_user_id = $1', [userId]);
+    assert.equal(storedLink.rowCount, 1);
+    assert.equal(storedLink.rows[0].wallet_address, wallet.address.toLowerCase());
+  } finally {
+    client.release();
+  }
+});
+
+test('nonce submission rejects invalid signatures without consuming the challenge', { skip: !enabled }, async () => {
+  const userId = `${userPrefix}_http_bad_sig`;
+  const client = await pool!.connect();
+  let hash = '';
+  try {
+    await client.query('begin');
+    const challenge = await createRevoltWalletLinkChallenge(client, {
+      domain, revoltUserId: userId, walletAddress: account.address,
+    });
+    hash = (await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex');
+    nonceHashes.push(hash);
+    await client.query('commit');
+    const result = await submitRevoltWalletLinkSignature(pool!, challenge.nonce, '0x' + '11'.repeat(65));
+    assert.equal(result.linked, false);
+    const pending = await pool!.query('select consumed_at from stoat_wallet_link_challenges where nonce_hash = $1', [hash]);
+    assert.equal(pending.rows[0].consumed_at, null);
   } finally {
     client.release();
   }
