@@ -19,11 +19,12 @@ export async function getStoatHolderSnapshot(
   database: Pick<Pool, 'query'>,
   chainClient: Pick<PublicClient, 'chain' | 'readContract'>,
   stoatUserId: string,
-  tokenAddress: string,
+  configuredTokenAddress: string,
 ): Promise<{ linked: false } | { linked: true; walletAddress: Address; chainId: 84532; balance: string }> {
   if (!stoatUserIdPattern.test(stoatUserId)) throw new Error('Stoat user ID is invalid.');
   if (chainClient.chain?.id !== 84532) throw new Error('Holder verification is restricted to Base Sepolia (84532).');
-  const token = getAddress(tokenAddress);
+  // Caller must supply the server-configured IT_TOKEN_ADDRESS, never request input.
+  const token = getAddress(configuredTokenAddress);
   const result = await database.query<{ wallet_address: string }>(
     'select wallet_address from stoat_wallet_links where stoat_user_id = $1 and chain_id = 84532',
     [stoatUserId],
