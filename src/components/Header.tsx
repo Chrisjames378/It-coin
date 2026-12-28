@@ -21,10 +21,10 @@ export const Header: React.FC<HeaderProps> = ({ currentTab, onSelectTab, userUSD
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div className="h-[72px] flex items-center justify-between gap-3">
         <div className="flex items-center space-x-3 shrink-0 min-w-0">
-          <button type="button" onClick={() => onSelectTab('exchange')} aria-label="IT Coin home" className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-300 to-sky-500 flex items-center justify-center shadow-lg shadow-emerald-950/40 pulse-glow text-[#06120e] font-bold text-lg shrink-0">IT</button>
+          <button type="button" onClick={() => onSelectTab('exchange')} aria-label="IT Coin home" className="it-coin-mark shrink-0"><span>IT</span></button>
           <div className="min-w-0">
-            <button type="button" onClick={() => onSelectTab('exchange')} className="font-bold text-lg tracking-tight text-white flex items-center gap-2 hover:text-emerald-300 transition">IT COIN</button>
-            <p className="text-[10px] text-slate-500 hidden sm:block">Self-custody • Base Sepolia testnet preview</p>
+            <button type="button" onClick={() => onSelectTab('exchange')} className="it-wordmark font-creepster text-[1.65rem] tracking-wide text-slate-100 flex items-center gap-2 hover:text-white transition">IT COIN</button>
+            <p className="text-[10px] text-slate-400/80 hidden sm:block tracking-wide">DARK SILVER EDITION • BASE SEPOLIA TESTNET</p>
           </div>
         </div>
         <div className="flex items-center space-x-2 text-xs shrink-0">
