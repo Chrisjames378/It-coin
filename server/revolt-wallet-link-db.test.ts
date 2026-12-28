@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import {
   createRevoltWalletLinkChallenge,
-  consumeRevoltWalletLinkChallenge,\n  linkRevoltWalletForAuthenticatedStoatUser,\n  pruneRevoltWalletLinkChallenges,
+  consumeRevoltWalletLinkChallenge,
+  linkRevoltWalletForAuthenticatedStoatUser,
+  pruneRevoltWalletLinkChallenges,
 } from './revolt-wallet-link.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -60,7 +62,8 @@ test('PostgreSQL challenge is hashed at rest and can be consumed once', { skip: 
         `Issued At: ${new Date(challenge.issuedAt * 1000).toISOString()}`,
         `Expires At: ${new Date(challenge.expiresAt * 1000).toISOString()}`, '',
         'Signing this message does not authorize a token transfer or Treasury transaction.',
-      ].join('\n'),
+      ].join('
+'),
     });
     assert.equal(await consumeRevoltWalletLinkChallenge(client, challenge, signature, 1_800_000_100), true);
     assert.equal(await consumeRevoltWalletLinkChallenge(client, challenge, signature, 1_800_000_100), false);
@@ -99,7 +102,8 @@ test('PostgreSQL rejects a second Stoat identity for an already-linked wallet', 
         `Issued At: ${new Date(challenge.issuedAt * 1000).toISOString()}`,
         `Expires At: ${new Date(challenge.expiresAt * 1000).toISOString()}`, '',
         'Signing this message does not authorize a token transfer or Treasury transaction.',
-      ].join('\n'),
+      ].join('
+'),
     });
     // Reserve the wallet for a different identity to exercise the uniqueness guard.
     await client.query(
