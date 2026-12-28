@@ -32,8 +32,8 @@ test('help is replied to using the trusted principal', async () => {
 test('ignores non-message events and unrecognized commands', async () => {
   let calls = 0;
   const handler = createStoatWalletCommandHandler(baseConfig({ onReply: async () => { calls += 1; } }) as never);
-  await handler({ userId: 'member1', serverId: 'server1' }, { type: 'Ready' });
-  await handler({ userId: 'member1', serverId: 'server1' }, { type: 'Message', content: '!itcoin admin' });
+  await handler({ userId: 'member1', serverId: 'server1', channelId: 'channel1' }, { type: 'Ready' });
+  await handler({ userId: 'member1', serverId: 'server1', channelId: 'channel1' }, { type: 'Message', content: '!itcoin admin' });
   assert.equal(calls, 0);
 });
 
@@ -48,7 +48,7 @@ test('silently drops commands when the durable rate limit is exhausted', async (
     pool,
     onReply: async () => { replied = true; },
   }) as never);
-  await handler({ userId: 'member1', serverId: 'server1' }, { type: 'Message', content: '!itcoin help' });
+  await handler({ userId: 'member1', serverId: 'server1', channelId: 'channel1' }, { type: 'Message', content: '!itcoin help' });
   assert.equal(replied, false);
 });
 
@@ -78,7 +78,7 @@ test('holder command reports read-only eligibility from the linked Base Sepolia 
     chainClient,
     onReply: async (_principal: unknown, message: string) => { reply = message; },
   }) as never);
-  await handler({ userId: 'member1', serverId: 'server1' }, { type: 'Message', content: '!itcoin holder' });
+  await handler({ userId: 'member1', serverId: 'server1', channelId: 'channel1' }, { type: 'Message', content: '!itcoin holder' });
   assert.equal(balanceReads, 1);
   assert.match(reply, /meets the configured Base Sepolia holder threshold/i);
   assert.match(reply, /No role changes have been made/i);
@@ -101,7 +101,7 @@ test('holder command refuses to query balances on a non-Base-Sepolia chain', asy
     onReply: async (_principal: unknown, message: string) => { reply = message; },
   }) as never);
   await assert.rejects(
-    handler({ userId: 'member1', serverId: 'server1' }, { type: 'Message', content: '!itcoin holder' }),
+    handler({ userId: 'member1', serverId: 'server1', channelId: 'channel1' }, { type: 'Message', content: '!itcoin holder' }),
     /Base Sepolia/,
   );
   assert.equal(reply, '');
@@ -129,7 +129,7 @@ test('link command creates a short-lived challenge for the trusted Stoat princip
     onReply: async (_principal: unknown, message: string) => { replied = message; },
   }) as never);
   await handler(
-    { userId: 'trusted_member', serverId: 'server1' },
+    { userId: 'trusted_member', serverId: 'server1', channelId: 'channel1' },
     { type: 'Message', content: '!itcoin link 0x2222222222222222222222222222222222222222' },
   );
   assert.equal(sql[0], 'begin');
@@ -164,7 +164,7 @@ test('link command rolls back and releases its database client when challenge cr
   }) as never);
   await assert.rejects(
     handler(
-      { userId: 'trusted_member', serverId: 'server1' },
+      { userId: 'trusted_member', serverId: 'server1', channelId: 'channel1' },
       { type: 'Message', content: '!itcoin link 0x2222222222222222222222222222222222222222' },
     ),
     /Too many pending wallet-link challenges/,
