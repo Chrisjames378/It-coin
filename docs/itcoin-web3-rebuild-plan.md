@@ -146,3 +146,15 @@ The current demo includes local/sample portfolio and Treasury values and a sampl
 ## Current release status
 
 This document records the approved direction and the first safety implementation; it does not claim that Base Sepolia contracts have been deployed, that a Revolt server or bot has been created, or that the application is already operating with real assets. Those require subsequent implementation, owner-side account setup where necessary, test evidence, and explicit production approval.
+
+
+## Durable event indexer implementation update
+
+- PostgreSQL now stores Base Sepolia Transfer events with a unique key on chain ID, token address, transaction hash, and log index.
+- The relayer starts a bounded polling indexer after database schema initialization. It indexes only through a configurable confirmation depth (12 by default), processes bounded block chunks, and serializes multiple relayer instances with a PostgreSQL advisory lock.
+- The indexer records a block cursor and canonical block hash. If the cursor hash changes, it rewinds a short reorg window, removes orphaned event rows beyond the rewind point, and resumes from the canonical chain.
+- `GET /api/chain/indexed-transfers?wallet=0x...&limit=25` returns persisted finalized transfer events for a wallet, with BaseScan links and indexing cursor/error metadata.
+- `GET /api/chain/indexer-status` exposes poller configuration and persisted cursor health.
+- Treasury wallet UI now reads the persisted indexed event feed rather than querying the RPC provider for every wallet-history refresh.
+
+This is a durable polling indexer with confirmation and cursor-based reorg recovery. It is not yet a WebSocket subscription or an independent third-party indexing service. Production readiness still requires RPC outage/reconnect, duplicate-event, reorg, and database integration tests against a deployed Base Sepolia token.
