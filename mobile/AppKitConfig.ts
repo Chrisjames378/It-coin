@@ -6,6 +6,17 @@ import * as Application from 'expo-application';
 
 const projectId = process.env.EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim() || '';
 
+const baseSepolia: Network = {
+  id: 84532,
+  name: 'Base Sepolia',
+  nativeCurrency: { name: 'Sepolia Ether', symbol: 'ETH', decimals: 18 },
+  rpcUrls: { default: { http: ['https://sepolia.base.org'] } },
+  blockExplorers: { default: { name: 'BaseScan', url: 'https://sepolia.basescan.org' } },
+  chainNamespace: 'eip155',
+  caipNetworkId: 'eip155:84532',
+  testnet: true,
+};
+
 const sepolia: Network = {
   id: 11155111,
   name: 'Sepolia',
@@ -37,12 +48,12 @@ const ethereum: Network = {
   caipNetworkId: 'eip155:1',
 };
 
-const availableNetworks = { sepolia, polygon, ethereum };
-const configuredNetworkNames = (process.env.EXPO_PUBLIC_ENABLED_NETWORKS || 'sepolia')
+const availableNetworks = { 'base-sepolia': baseSepolia, sepolia, polygon, ethereum };
+const configuredNetworkNames = (process.env.EXPO_PUBLIC_ENABLED_NETWORKS || 'base-sepolia')
   .split(',')
   .map((value) => value.trim().toLowerCase())
   .filter((value): value is keyof typeof availableNetworks => value in availableNetworks);
-const networks = (configuredNetworkNames.length ? configuredNetworkNames : ['sepolia'])
+const networks = (configuredNetworkNames.length ? configuredNetworkNames : ['base-sepolia'])
   .map((name) => availableNetworks[name as keyof typeof availableNetworks]);
 
 const storage: Storage = {
@@ -83,7 +94,7 @@ export const appKitConfig: AppKitConfig | null = projectId
       },
       adapters: [new EthersAdapter()],
       networks,
-      defaultNetwork: sepolia,
+      defaultNetwork: baseSepolia,
       storage,
       enableAnalytics: false,
       themeMode: 'dark',
