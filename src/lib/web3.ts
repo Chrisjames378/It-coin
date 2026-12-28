@@ -1,3 +1,5 @@
+import { DEFAULT_IT_CHAIN } from './chains';
+
 export type ItTokenState = {
   configured: boolean;
   address?: string;
@@ -15,8 +17,8 @@ export type ItTokenState = {
 };
 
 const TOKEN_ADDRESS = (import.meta.env.VITE_IT_TOKEN_ADDRESS as string | undefined)?.trim();
-const RPC_URL = (import.meta.env.VITE_IT_RPC_URL as string | undefined)?.trim();
-const EXPECTED_CHAIN_ID = (import.meta.env.VITE_IT_CHAIN_ID as string | undefined)?.trim() || '0xaa36a7';
+const RPC_URL = ((import.meta.env.VITE_IT_RPC_URL as string | undefined)?.trim() || DEFAULT_IT_CHAIN.rpcUrl);
+const EXPECTED_CHAIN_ID = (import.meta.env.VITE_IT_CHAIN_ID as string | undefined)?.trim() || DEFAULT_IT_CHAIN.hexId;
 const PUBLIC_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) || (import.meta.env.VITE_RELAYER_URL as string | undefined) || '').replace(/\/$/, '');
 
 const isAddress = (value: string | undefined): value is string => Boolean(value && /^0x[a-fA-F0-9]{40}$/.test(value));
