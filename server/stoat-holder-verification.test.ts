@@ -36,7 +36,7 @@ test('returns linked wallet and raw token balance from Base Sepolia', async () =
     balance: '123456789',
   });
   assert.equal(deps.reads.length, 1);
-  assert.match(String(deps.queries[0]), /chain_id = 84532/);
+  assert.match((deps.queries[0] as { sql: string }).sql, /chain_id = 84532/);
 });
 
 test('returns unlinked without making an RPC request', async () => {
