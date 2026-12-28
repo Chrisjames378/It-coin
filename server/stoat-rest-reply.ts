@@ -8,6 +8,8 @@ export interface StoatReplyTarget {
   channelId: string;
 }
 
+export type StoatReplyFetch = NonNullable<StoatReplyTransportConfig['fetchImpl']>;
+
 export interface StoatReplyTransportConfig {
   token: string;
   fetchImpl?: (input: string, init: {
