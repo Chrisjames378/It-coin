@@ -90,3 +90,36 @@ create table if not exists auth_sessions (
 
 create index if not exists auth_sessions_address_idx
   on auth_sessions (address, expires_at desc);
+
+
+-- Durable Base Sepolia Transfer event index. Event identity is chain + token + tx + log index.
+create table if not exists chain_indexer_state (
+  chain_id integer not null,
+  token_address text not null,
+  last_scanned_block bigint not null,
+  last_scanned_hash text,
+  last_error text,
+  updated_at timestamptz not null default now(),
+  primary key (chain_id, token_address)
+);
+
+create table if not exists chain_transfer_events (
+  chain_id integer not null,
+  token_address text not null,
+  transaction_hash text not null,
+  log_index integer not null,
+  block_number bigint not null,
+  block_hash text not null,
+  from_address text not null,
+  to_address text not null,
+  amount_base_units numeric(78, 0) not null,
+  finalized boolean not null default false,
+  indexed_at timestamptz not null default now(),
+  primary key (chain_id, token_address, transaction_hash, log_index)
+);
+
+create index if not exists chain_transfer_events_from_block_idx
+  on chain_transfer_events (chain_id, token_address, from_address, block_number desc);
+
+create index if not exists chain_transfer_events_to_block_idx
+  on chain_transfer_events (chain_id, token_address, to_address, block_number desc);
