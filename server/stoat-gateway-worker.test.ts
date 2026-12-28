@@ -60,6 +60,9 @@ test('requires secure gateway URL and non-empty identity configuration', () => {
   assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'wss://user:pass@stoat.chat/events' }));
   assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'wss://stoat.chat:9443/events' }));
   assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'wss://stoat.chat/other' }));
+  assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'wss://stoat.chat/events?token=leak' }));
+  assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'wss://stoat.chat/events?version=2' }));
+  assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'wss://stoat.chat/events?format=msgpack' }));
   assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), token: ' ' }));
 });
 
