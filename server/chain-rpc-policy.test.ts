@@ -47,3 +47,36 @@ test('non-retryable errors fail immediately', async () => {
   );
   assert.equal(calls, 1);
 });
+
+
+test('nested RPC error causes are inspected without looping on cyclic causes', () => {
+  const outer: { cause?: unknown } = {};
+  const inner: { cause?: unknown; code?: string } = { code: 'ECONNRESET' };
+  outer.cause = inner;
+  inner.cause = outer;
+  assert.equal(isRetryableRpcError(outer), true);
+
+  const cycleA: { cause?: unknown } = {};
+  const cycleB: { cause?: unknown } = {};
+  cycleA.cause = cycleB;
+  cycleB.cause = cycleA;
+  assert.equal(isRetryableRpcError(cycleA), false);
+});
+
+test('non-finite retry settings fall back to safe defaults', async () => {
+  let calls = 0;
+  const delays: number[] = [];
+  const result = await withRpcRetry(async () => {
+    calls += 1;
+    if (calls === 1) throw Object.assign(new Error('temporary timeout'), { code: 'ETIMEDOUT' });
+    return 'recovered';
+  }, {
+    attempts: Number.NaN,
+    baseDelayMs: Number.NaN,
+    maxDelayMs: Number.POSITIVE_INFINITY,
+    sleep: async (ms) => { delays.push(ms); },
+  });
+  assert.equal(result, 'recovered');
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [250]);
+});
