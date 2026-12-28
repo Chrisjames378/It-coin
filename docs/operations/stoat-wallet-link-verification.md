@@ -94,7 +94,7 @@ The tests use a mocked provider verifier and do not establish live Stoat authent
 
 The gateway identity parser now models the documented Stoat event flow: a bot authenticates to the Events WebSocket, receives `Authenticated`, then receives `Ready` and subsequent `Message` events. A trusted channel-to-server index is built only from the authenticated session's `Ready` payload. Message actors are accepted only for server channels mapped by that payload; bot-authored messages, group/DM channels, malformed IDs, non-message events, and unauthenticated sessions are rejected. Stoat `Bulk` event wrappers are safely flattened.
 
-This is a tested event-parsing foundation, not yet a running WebSocket client. The production gateway worker still needs connection lifecycle handling (TLS/WSS, token from secret storage, Authenticated/Ready state machine, Ping/Pong, reconnect/backoff, Logout and shutdown), and must pass only events from that live authenticated connection into this parser. Do not accept client-posted gateway events as proof of identity.
+This is a tested event-parsing foundation, not yet a running WebSocket client. The persistent gateway worker now implements the connection lifecycle (WSS, server-side token authentication, Authenticated/Ready state machine, periodic Ping, reconnect/backoff, Logout and shutdown) and passes only events from that authenticated socket into the parser. It is not wired into relayer startup and has not been verified against a live Stoat provider. Do not accept client-posted gateway events as proof of identity.
 
 Focused checks:
 
@@ -104,7 +104,7 @@ npm run test:stoat-auth
 npm run lint
 ```
 
-The parser tests use synthetic event objects and do not authenticate to Stoat or prove live server membership.
+The parser tests use synthetic event objects and do not authenticate to Stoat or prove live server membership. The persistent worker lifecycle is implemented and fake-socket tested separately, but no live provider connection has been verified.
 
 
 ## Persistent gateway worker foundation
@@ -133,7 +133,7 @@ The `server/stoat-wallet-command-handler.ts` module connects the gateway worker'
 - `!itcoin link <address>` creates a short-lived challenge inside a PostgreSQL transaction, bound to the gateway-authenticated Stoat user ID. Existing per-user/per-wallet challenge issuance limits remain active. The reply includes a message to sign and directs the user to submit the signature through the secure wallet-link page.
 - `!itcoin holder` performs a Base Sepolia-only, read-only balance check and reports the result. It does not grant or revoke roles.
 
-The outbound reply transport is injected and is not yet wired to a live Stoat REST client. The handler is not started by the relayer automatically. Before live activation, configure the gateway secret and IDs privately, implement and test the provider-specific outbound message API, add durable command rate limiting, and connect the wallet-link page's authenticated signature submission endpoint. The handler never accepts a Stoat identity from message text and never requests a private key or seed phrase.
+The outbound reply transport is injected and is not yet wired to a live Stoat REST client. The handler is not started by the relayer automatically. Before live activation, configure the gateway secret and IDs privately, implement and test the provider-specific outbound message API, verify the wallet-link page's authenticated signature submission endpoint in the deployed test environment, and complete live-provider identity verification. Durable per-user/per-command rate limiting is implemented with an atomic PostgreSQL UPSERT and covered by focused tests. The handler never accepts a Stoat identity from message text and never requests a private key or seed phrase.
 
 ## Browser wallet-signing flow
 
