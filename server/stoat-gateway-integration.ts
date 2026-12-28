@@ -1,7 +1,7 @@
 import type { StoatCommandHandlerConfig } from './stoat-wallet-command-handler.js';
 import { createStoatWalletCommandHandler } from './stoat-wallet-command-handler.js';
 import { StoatGatewayWorker, type StoatGatewayConfig } from './stoat-gateway-worker.js';
-import { createStoatRestReplyTransport } from './stoat-rest-reply.js';
+import { createStoatRestReplyTransport, type StoatReplyFetch } from './stoat-rest-reply.js';
 
 /**
  * Compose the authenticated gateway, command application handler, and
@@ -11,8 +11,9 @@ import { createStoatRestReplyTransport } from './stoat-rest-reply.js';
 export function createStoatGatewayIntegration(config: {
   gateway: Omit<StoatGatewayConfig, 'onMessage'>;
   commands: Omit<StoatCommandHandlerConfig, 'onReply'>;
+  replyFetchImpl?: StoatReplyFetch;
 }) {
-  const reply = createStoatRestReplyTransport({ token: config.gateway.token });
+  const reply = createStoatRestReplyTransport({ token: config.gateway.token, fetchImpl: config.replyFetchImpl });
   const onMessage = createStoatWalletCommandHandler({
     ...config.commands,
     onReply: reply,
