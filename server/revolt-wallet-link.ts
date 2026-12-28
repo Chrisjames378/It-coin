@@ -1,4 +1,6 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { getAddress, verifyMessage, type Address, type Hex } from 'viem';
+import type { PoolClient } from 'pg';
 
 export interface RevoltWalletLinkChallenge {
   domain: string;
@@ -14,6 +16,7 @@ const noncePattern = /^[a-f0-9]{64}$/i;
 const userIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
 const signaturePattern = /^0x[a-fA-F0-9]{130}$/;
 const domainPattern = /^[a-z0-9.-]+(?::[0-9]{1,5})?$/i;
+const nonceHash = (nonce: string) => createHash('sha256').update(nonce.toLowerCase()).digest('hex');
 
 export function formatRevoltWalletLinkMessage(challenge: RevoltWalletLinkChallenge): string {
   if (!domainPattern.test(challenge.domain)) throw new Error('Invalid wallet-link domain.');
@@ -37,7 +40,7 @@ export function formatRevoltWalletLinkMessage(challenge: RevoltWalletLinkChallen
     `Expires At: ${new Date(challenge.expiresAt * 1000).toISOString()}`,
     '',
     'Signing this message does not authorize a token transfer or Treasury transaction.',
-  ].join('\n');
+  ].join('\\n');
 }
 
 export async function verifyRevoltWalletLinkSignature(
@@ -57,4 +60,71 @@ export async function verifyRevoltWalletLinkSignature(
   } catch {
     return false;
   }
+}
+
+export async function createRevoltWalletLinkChallenge(
+  client: PoolClient,
+  input: { domain: string; revoltUserId: string; walletAddress: string },
+  nowSeconds = Math.floor(Date.now() / 1000),
+  ttlSeconds = 300,
+): Promise<RevoltWalletLinkChallenge> {
+  const challenge: RevoltWalletLinkChallenge = {
+    ...input,
+    walletAddress: getAddress(input.walletAddress),
+    nonce: randomBytes(32).toString('hex'),
+    issuedAt: nowSeconds,
+    expiresAt: nowSeconds + ttlSeconds,
+    chainId: 84532,
+  };
+  formatRevoltWalletLinkMessage(challenge);
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > 600) {
+    throw new Error('Wallet-link challenge lifetime must be between 60 and 600 seconds.');
+  }
+  await client.query(
+    `insert into stoat_wallet_link_challenges
+      (nonce_hash, stoat_user_id, wallet_address, domain, issued_at, expires_at)
+     values ($1, $2, $3, $4, to_timestamp($5), to_timestamp($6))`,
+    [nonceHash(challenge.nonce), challenge.revoltUserId, challenge.walletAddress.toLowerCase(),
+      challenge.domain.toLowerCase(), challenge.issuedAt, challenge.expiresAt],
+  );
+  return challenge;
+}
+
+/**
+ * Must be called inside a caller-owned PostgreSQL transaction. The conditional
+ * consume is the single-use gate; unique constraints prevent account takeover
+ * by linking an already-linked Stoat identity or wallet to another account.
+ */
+export async function consumeRevoltWalletLinkChallenge(
+  client: PoolClient,
+  challenge: RevoltWalletLinkChallenge,
+  signature: string,
+  nowSeconds = Math.floor(Date.now() / 1000),
+): Promise<boolean> {
+  if (!await verifyRevoltWalletLinkSignature(challenge, signature, nowSeconds)) return false;
+  const consumed = await client.query(
+    `update stoat_wallet_link_challenges
+        set consumed_at = to_timestamp($2)
+      where nonce_hash = $1
+        and stoat_user_id = $3
+        and wallet_address = $4
+        and domain = $5
+        and issued_at = to_timestamp($6)
+        and expires_at = to_timestamp($7)
+        and consumed_at is null
+        and expires_at > to_timestamp($2)
+      returning nonce_hash`,
+    [nonceHash(challenge.nonce), nowSeconds, challenge.revoltUserId,
+      challenge.walletAddress.toLowerCase(), challenge.domain.toLowerCase(),
+      challenge.issuedAt, challenge.expiresAt],
+  );
+  if (consumed.rowCount !== 1) return false;
+  const linked = await client.query(
+    `insert into stoat_wallet_links (stoat_user_id, wallet_address, chain_id)
+     values ($1, $2, 84532)
+     on conflict do nothing
+     returning stoat_user_id`,
+    [challenge.revoltUserId, challenge.walletAddress.toLowerCase()],
+  );
+  return linked.rowCount === 1;
 }
