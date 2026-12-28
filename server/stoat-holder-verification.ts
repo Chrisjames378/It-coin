@@ -48,7 +48,7 @@ export function evaluateStoatHolderEligibility(
   minimumBalanceBaseUnits: string,
 ): { eligible: false; reason: 'wallet_not_linked' | 'invalid_threshold' | 'below_threshold' }
  | { eligible: true; reason: 'threshold_met'; balance: string } {
-  if (!/^\\d+$/.test(minimumBalanceBaseUnits)) {
+  if (!/^\\d+$/.test(minimumBalanceBaseUnits) || BigInt(minimumBalanceBaseUnits) === 0n) {
     return { eligible: false, reason: 'invalid_threshold' };
   }
   if (!snapshot.linked) return { eligible: false, reason: 'wallet_not_linked' };
