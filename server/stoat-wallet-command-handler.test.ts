@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createStoatWalletCommandHandler } from './stoat-wallet-command-handler.js';
 
 const baseConfig = (overrides: Record<string, unknown> = {}) => ({
-  pool: { connect: async () => { throw new Error('unexpected database connection'); }, query: async () => ({ rows: [], rowCount: 0 }) },
+  pool: { connect: async () => { throw new Error('unexpected database connection'); }, query: async () => ({ rows: [{ request_count: 1 }], rowCount: 1 }) },
   chainClient: { chain: { id: 84532 }, readContract: async () => 0n },
   configuredServerId: 'server1',
   walletLinkDomain: 'it-coin.example',
@@ -35,4 +35,19 @@ test('ignores non-message events and unrecognized commands', async () => {
   await handler({ userId: 'member1', serverId: 'server1' }, { type: 'Ready' });
   await handler({ userId: 'member1', serverId: 'server1' }, { type: 'Message', content: '!itcoin admin' });
   assert.equal(calls, 0);
+});
+
+
+test('silently drops commands when the durable rate limit is exhausted', async () => {
+  let replied = false;
+  const pool = {
+    connect: async () => { throw new Error('unexpected database connection'); },
+    query: async () => ({ rows: [], rowCount: 0 }),
+  };
+  const handler = createStoatWalletCommandHandler(baseConfig({
+    pool,
+    onReply: async () => { replied = true; },
+  }) as never);
+  await handler({ userId: 'member1', serverId: 'server1' }, { type: 'Message', content: '!itcoin help' });
+  assert.equal(replied, false);
 });
