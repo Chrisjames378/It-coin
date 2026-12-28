@@ -1,4 +1,4 @@
-import type { Request, RequestHandler } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 
 export interface StoatAuthenticatedIdentity {
   userId: string;
@@ -56,8 +56,8 @@ export function createStoatIdentityMiddleware(
 
 /** Read only the principal established by createStoatIdentityMiddleware. */
 export function getStoatAuthenticatedIdentity(
-  request: Request,
+  response: Pick<Response, 'locals'>,
 ): StoatAuthenticatedIdentity | null {
-  const identity = request.res?.locals?.stoatIdentity as StoatAuthenticatedIdentity | undefined;
+  const identity = response.locals.stoatIdentity as StoatAuthenticatedIdentity | undefined;
   return identity ?? null;
 }
