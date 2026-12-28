@@ -145,3 +145,12 @@ The authenticated gateway principal now includes the channel ID derived from the
 
 Never paste a private key or seed phrase. This is a message signature, not a transaction. A successful link does not grant holder roles, transfer tokens, authorize a Treasury operation, or prove that the live Stoat gateway/provider has been configured. The browser UI requires the relayer URL to be configured; without it, the feature reports that the service is unavailable rather than simulating success.
 
+
+
+## Latest deployment and mobile hardening
+
+- The relayer `/ready` response reports whether the Stoat gateway is explicitly enabled or disabled; it does not expose credentials or identity secrets.
+- Runtime configuration now validates the canonical Stoat Events WSS destination before constructing the gateway worker, including rejecting lookalike hosts, custom ports, embedded credentials, token query parameters, and unsupported protocol versions.
+- Holder eligibility tests now cover malformed balances and malformed/non-integer thresholds to ensure they never qualify.
+- The wallet modal now uses a bounded dynamic-viewport height and internal scrolling on small screens, so the wallet-link controls remain reachable on narrow mobile displays.
+- These changes are covered by the focused CI test commands for Stoat runtime configuration and holder verification, plus the standard mobile build.
