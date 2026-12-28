@@ -50,6 +50,8 @@ test('invalid block configuration is rejected', () => {
 
 test('deep reorg recovery resets to the first configured index block', () => {
   assert.equal(getReorgResetCursor(500n), 499n);
+  assert.equal(getReorgResetCursor(500n, 300n), 300n);
+  assert.equal(getReorgResetCursor(500n, 0n), 0n);
   assert.equal(getReorgResetCursor(0n), 0n);
   assert.throws(() => getReorgResetCursor(-1n), /negative/);
 });
