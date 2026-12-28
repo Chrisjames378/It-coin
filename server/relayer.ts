@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import cors from 'cors';
 import Redis from 'ioredis';
@@ -21,6 +21,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import type { PoolClient } from 'pg';
 import { pool, ensureSchema } from './db.js';
+import { createWalletSessionToken, verifyWalletSessionToken } from './wallet-session-token.js';
 import { startChainIndexer } from './chain-indexer.js';
 
 const required = (name: string) => {
@@ -132,34 +133,8 @@ function requireAutomationAdmin(req: Request, res: Response) {
   return true;
 }
 
-function sessionToken(address: Address, expiresAt: number, sessionId: string) {
-  const secret = process.env.AUTH_SESSION_SECRET;
-  if (!secret) throw new Error('AUTH_SESSION_SECRET is not configured.');
-  const payload = Buffer.from(JSON.stringify({ sub: address.toLowerCase(), exp: expiresAt, jti: sessionId })).toString('base64url');
-  const signature = createHmac('sha256', secret).update(payload).digest('base64url');
-  return `${payload}.${signature}`;
-}
-
-function readSessionToken(value: string | undefined): { sub: string; exp: number; jti: string } | null {
-  const secret = process.env.AUTH_SESSION_SECRET;
-  if (!secret || !value?.startsWith('Bearer ')) return null;
-  const parts = value.slice(7).split('.');
-  if (parts.length !== 2) return null;
-  const [payload, signature] = parts;
-  if (!payload || !signature || !/^[A-Za-z0-9_-]+$/.test(payload) || !/^[A-Za-z0-9_-]+$/.test(signature)) return null;
-  const expected = createHmac('sha256', secret).update(payload).digest('base64url');
-  if (signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
-  try {
-    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub?: unknown; exp?: unknown; jti?: unknown };
-    if (typeof parsed.sub !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(parsed.sub)) return null;
-    if (typeof parsed.exp !== 'number' || !Number.isSafeInteger(parsed.exp) || parsed.exp <= Math.floor(Date.now() / 1000)) return null;
-    if (typeof parsed.jti !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parsed.jti)) return null;
-    return { sub: parsed.sub, exp: parsed.exp, jti: parsed.jti };
-  } catch { return null; }
-}
-
 async function requireWalletSession(req: Request, res: Response) {
-  const session = readSessionToken(req.header('authorization'));
+  const session = verifyWalletSessionToken(req.header('authorization'), process.env.AUTH_SESSION_SECRET);
   if (!session) {
     res.status(401).json({ error: 'Valid wallet session required.' });
     return null;
@@ -369,7 +344,7 @@ app.post('/api/auth/verify', redisRateLimit, async (req, res) => {
   if (!consumed.rowCount) return res.status(401).json({ error: 'Nonce is invalid, expired, or already used.' });
   const expiresAt = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
   const sessionId = randomUUID();
-  const token = sessionToken(address, expiresAt, sessionId);
+  const token = createWalletSessionToken(address, expiresAt, sessionId, process.env.AUTH_SESSION_SECRET || '');
   await pool.query('insert into auth_sessions (session_id, address, expires_at) values ($1, $2, to_timestamp($3))', [sessionId, address.toLowerCase(), expiresAt]);
   return res.json({ token, tokenType: 'Bearer', address, expiresAt: new Date(expiresAt * 1000).toISOString() });
 });
