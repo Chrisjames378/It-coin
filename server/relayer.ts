@@ -505,12 +505,7 @@ app.post('/api/paypal/webhook', async (req, res) => {
     const eventInsert = await pool.query('insert into paypal_webhook_events (event_id, subscription_id, event_type) values ($1, $2, $3) on conflict do nothing returning event_id', [eventId, subscriptionId, eventType]);
     if (!eventInsert.rowCount) return res.status(200).json({ received: true, duplicate: true });
     if (!['BILLING.SUBSCRIPTION.ACTIVATED', 'PAYMENT.SALE.COMPLETED'].includes(eventType)) return res.status(200).json({ received: true, ignored: true });
-    const record = link.rows[0];
-    if (record.status === 'fulfilled') return res.status(200).json({ received: true, fulfilled: true });
-    await pool.query('update paypal_subscriptions set status = $2, last_event_id = $3, updated_at = now() where subscription_id = $1', [subscriptionId, 'activated', eventId]);
-    const txHash = await transferTreasuryTokens(getAddress(record.wallet_address), planBonus(record.plan_id));
-    await pool.query('update paypal_subscriptions set status = $2, tx_hash = $3, updated_at = now() where subscription_id = $1', [subscriptionId, 'fulfilled', txHash]);
-    return res.status(200).json({ received: true, fulfilled: true, txHash });
+    return res.status(200).json({ received: true, fulfillment: 'not_applicable' });
   } catch (error) {
     console.error('PayPal webhook failed', error);
     return res.status(400).json({ error: 'PayPal webhook verification or fulfillment failed.' });
