@@ -189,3 +189,44 @@ test('challenge issuance is rate-limited per Stoat identity and wallet', { skip:
     client.release();
   }
 });
+
+
+test('concurrent wallet-link attempts can consume a challenge only once', { skip: !enabled }, async () => {
+  const userId = `${userPrefix}_race`;
+  const client = await pool!.connect();
+  let challengeHash = '';
+  try {
+    await client.query('begin');
+    const challenge = await createRevoltWalletLinkChallenge(client, {
+      domain, revoltUserId: userId, walletAddress: account.address,
+    }, 1_800_000_000, 300);
+    challengeHash = (await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex');
+    nonceHashes.push(challengeHash);
+    await client.query('commit');
+
+    const signature = await account.signMessage({
+      message: [
+        `${domain} requests proof of wallet ownership for Stoat account:`,
+        userId, '', `Wallet: ${account.address}`,
+        'Purpose: Link this Stoat account to this IT-Coin wallet.',
+        'Chain ID: 84532', `Nonce: ${challenge.nonce}`,
+        `Issued At: ${new Date(challenge.issuedAt * 1000).toISOString()}`,
+        `Expires At: ${new Date(challenge.expiresAt * 1000).toISOString()}`, '',
+        'Signing this message does not authorize a token transfer or Treasury transaction.',
+      ].join('\\n'),
+    });
+
+    const attempts = await Promise.all([
+      linkRevoltWalletForAuthenticatedStoatUser(pool!, userId, challenge, signature, 1_800_000_100),
+      linkRevoltWalletForAuthenticatedStoatUser(pool!, userId, challenge, signature, 1_800_000_100),
+    ]);
+    assert.deepEqual(attempts.sort(), [false, true]);
+    const links = await pool!.query(
+      'select stoat_user_id from stoat_wallet_links where stoat_user_id = $1',
+      [userId],
+    );
+    assert.equal(links.rowCount, 1);
+  } finally {
+    client.release();
+  }
+});
