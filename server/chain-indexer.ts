@@ -1,5 +1,6 @@
 import { getAddress, parseAbiItem, type Address } from 'viem';
 import { createPublicClient, defineChain, http } from 'viem';
+import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 
 const transferEvent = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
@@ -35,7 +36,7 @@ export function startChainIndexer() {
   const tick = async () => {
     if (stopped || running) return;
     running = true;
-    let db: Awaited<ReturnType<typeof pool.connect>>;
+    let db: PoolClient;
     try {
       db = await pool.connect();
     } catch (error) {
