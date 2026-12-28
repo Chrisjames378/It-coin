@@ -25,8 +25,9 @@ test('rejects a token signed with a different secret', () => {
 test('rejects payload or signature tampering', () => {
   const token = createWalletSessionToken(address, expiry, sessionId, secret);
   const [payload, signature] = token.split('.');
-  const changedPayload = `${payload.slice(0, -1)}A.${signature}`;
-  const changedSignature = `${payload}.${signature.slice(0, -1)}A`;
+  const alterFirst = (value: string) => `${value[0] === 'A' ? 'B' : 'A'}${value.slice(1)}`;
+  const changedPayload = `${alterFirst(payload)}.${signature}`;
+  const changedSignature = `${payload}.${alterFirst(signature)}`;
   assert.equal(verifyWalletSessionToken(`Bearer ${changedPayload}`, secret, 1_900_000_000), null);
   assert.equal(verifyWalletSessionToken(`Bearer ${changedSignature}`, secret, 1_900_000_000), null);
 });
