@@ -18,5 +18,5 @@ RUN npm ci
 COPY server ./server
 COPY tsconfig.json ./tsconfig.json
 EXPOSE 8787
-HEALTHCHECK --interval=30s --timeout=8s --start-period=45s --retries=3 CMD node -e "fetch('http://127.0.0.1:8787/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=8s --start-period=45s --retries=3 CMD node -e "const p=process.env.PORT||process.env.RELAYER_PORT||8787; fetch('http://127.0.0.1:'+p+'/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "--import", "tsx", "server/relayer.ts"]
