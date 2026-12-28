@@ -1,0 +1,132 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import pg from 'pg';
+import { privateKeyToAccount } from 'viem/accounts';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import {
+  createRevoltWalletLinkChallenge,
+  consumeRevoltWalletLinkChallenge,
+} from './revolt-wallet-link.js';
+
+const connectionString = process.env.TEST_DATABASE_URL;
+const enabled = Boolean(connectionString);
+const { Pool } = pg;
+const pool = enabled ? new Pool({ connectionString, max: 2 }) : null;
+const account = privateKeyToAccount('0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef');
+const domain = 'it-coin-testnet.onrender.com';
+const userPrefix = `stoat_test_${randomBytes(5).toString('hex')}`;
+const nonceHashes: string[] = [];
+
+before(async () => {
+  if (!pool) return;
+  const schemaPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'schema.sql');
+  await pool.query(await readFile(schemaPath, 'utf8'));
+});
+
+after(async () => {
+  if (!pool) return;
+  if (nonceHashes.length) {
+    await pool.query('delete from stoat_wallet_link_challenges where nonce_hash = any($1::text[])', [nonceHashes]);
+  }
+  await pool.query('delete from stoat_wallet_links where stoat_user_id like $1', [`${userPrefix}%`]);
+  await pool.end();
+});
+
+test('PostgreSQL challenge is hashed at rest and can be consumed once', { skip: !enabled }, async () => {
+  const client = await pool!.connect();
+  const userId = `${userPrefix}_one`;
+  try {
+    await client.query('begin');
+    const challenge = await createRevoltWalletLinkChallenge(client, {
+      domain, revoltUserId: userId, walletAddress: account.address,
+    }, 1_800_000_000, 300);
+    const hash = (await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex');
+    nonceHashes.push(hash);
+    const stored = await client.query(
+      'select nonce_hash from stoat_wallet_link_challenges where nonce_hash = $1',
+      [hash],
+    );
+    assert.equal(stored.rowCount, 1);
+    assert.notEqual(stored.rows[0].nonce_hash, challenge.nonce);
+    const signature = await account.signMessage({
+      message: [
+        `${domain} requests proof of wallet ownership for Stoat account:`,
+        userId, '', `Wallet: ${account.address}`,
+        'Purpose: Link this Stoat account to this IT-Coin wallet.',
+        'Chain ID: 84532', `Nonce: ${challenge.nonce}`,
+        `Issued At: ${new Date(challenge.issuedAt * 1000).toISOString()}`,
+        `Expires At: ${new Date(challenge.expiresAt * 1000).toISOString()}`, '',
+        'Signing this message does not authorize a token transfer or Treasury transaction.',
+      ].join('\\n'),
+    });
+    assert.equal(await consumeRevoltWalletLinkChallenge(client, challenge, signature, 1_800_000_100), true);
+    assert.equal(await consumeRevoltWalletLinkChallenge(client, challenge, signature, 1_800_000_100), false);
+    const link = await client.query(
+      'select stoat_user_id, wallet_address, chain_id from stoat_wallet_links where stoat_user_id = $1',
+      [userId],
+    );
+    assert.equal(link.rowCount, 1);
+    assert.equal(link.rows[0].wallet_address, account.address.toLowerCase());
+    assert.equal(link.rows[0].chain_id, 84532);
+    await client.query('commit');
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
+test('PostgreSQL rejects a second Stoat identity for an already-linked wallet', { skip: !enabled }, async () => {
+  const client = await pool!.connect();
+  try {
+    await client.query('begin');
+    const challenge = await createRevoltWalletLinkChallenge(client, {
+      domain, revoltUserId: `${userPrefix}_two`, walletAddress: account.address,
+    }, 1_800_000_000, 300);
+    const hash = (await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex');
+    nonceHashes.push(hash);
+    const signature = await account.signMessage({
+      message: [
+        `${domain} requests proof of wallet ownership for Stoat account:`,
+        challenge.revoltUserId, '', `Wallet: ${account.address}`,
+        'Purpose: Link this Stoat account to this IT-Coin wallet.',
+        'Chain ID: 84532', `Nonce: ${challenge.nonce}`,
+        `Issued At: ${new Date(challenge.issuedAt * 1000).toISOString()}`,
+        `Expires At: ${new Date(challenge.expiresAt * 1000).toISOString()}`, '',
+        'Signing this message does not authorize a token transfer or Treasury transaction.',
+      ].join('\\n'),
+    });
+    // Reserve the wallet for a different identity to exercise the uniqueness guard.
+    await client.query(
+      'insert into stoat_wallet_links (stoat_user_id, wallet_address, chain_id) values ($1, $2, 84532)',
+      [`${userPrefix}_reserved`, account.address.toLowerCase()],
+    );
+    assert.equal(await consumeRevoltWalletLinkChallenge(client, challenge, signature, 1_800_000_100), false);
+    await client.query('commit');
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
+test('challenge creation rejects an excessive lifetime', { skip: !enabled }, async () => {
+  const client = await pool!.connect();
+  try {
+    await client.query('begin');
+    await assert.rejects(
+      createRevoltWalletLinkChallenge(client, {
+        domain, revoltUserId: `${userPrefix}_ttl`, walletAddress: account.address,
+      }, 1_800_000_000, 601),
+      /between 60 and 600 seconds/,
+    );
+    await client.query('rollback');
+  } finally {
+    client.release();
+  }
+});
