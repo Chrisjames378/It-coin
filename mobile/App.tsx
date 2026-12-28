@@ -22,6 +22,21 @@ function AppContent() {
   const [error, setError] = useState<string | null>(null);
   const [authState, setAuthState] = useState<string>('Connect a wallet to authenticate.');
   const [signing, setSigning] = useState(false);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    SecureStore.getItemAsync(SESSION_KEY).then((token) => {
+      if (!cancelled && token) {
+        setSessionToken(token);
+        setAuthState('A saved wallet session is available on this device.');
+      }
+    }).catch(() => {
+      if (!cancelled) setError('Unable to read the saved wallet session securely.');
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!API_URL) {
@@ -72,12 +87,40 @@ function AppContent() {
       const session = await verifyResponse.json() as AuthResponse & { error?: string };
       if (!verifyResponse.ok || !session.token) throw new Error(session.error || 'Nonce verification failed.');
       await SecureStore.setItemAsync(SESSION_KEY, session.token);
+      setSessionToken(session.token);
       setAuthState(`Authenticated as ${session.address.slice(0, 6)}…${session.address.slice(-4)} until ${new Date(session.expiresAt).toLocaleDateString()}.`);
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : 'Wallet authentication failed.');
       setAuthState('Authentication was not completed.');
     } finally {
       setSigning(false);
+    }
+  };
+
+  const logout = async () => {
+    setLoggingOut(true);
+    setError(null);
+    let revokeError: string | null = null;
+    try {
+      const token = sessionToken || await SecureStore.getItemAsync(SESSION_KEY);
+      if (token && API_URL) {
+        const response = await fetch(`${API_URL}/api/auth/logout`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}` },
+        });
+        if (!response.ok && response.status !== 401) {
+          const body = await response.json().catch(() => ({})) as { error?: string };
+          throw new Error(body.error || 'Server session revocation failed.');
+        }
+      }
+    } catch (reason: unknown) {
+      revokeError = reason instanceof Error ? reason.message : 'Server session revocation could not be confirmed.';
+    } finally {
+      await SecureStore.deleteItemAsync(SESSION_KEY).catch(() => undefined);
+      setSessionToken(null);
+      setAuthState('Signed out on this device.');
+      setLoggingOut(false);
+      if (revokeError) setError(`Local session cleared, but server revocation was not confirmed: ${revokeError}`);
     }
   };
 
@@ -106,6 +149,7 @@ function AppContent() {
           {isConnected && chainId !== String(TARGET_CHAIN_ID) && <Pressable style={styles.secondaryButton} onPress={() => void switchNetwork('eip155:84532')}><Text style={styles.secondaryText}>Switch to Base Sepolia</Text></Pressable>}
           {isConnected && <Pressable style={styles.button} disabled={signing || chainId !== String(TARGET_CHAIN_ID)} onPress={() => void authenticate()}><Text style={styles.buttonText}>{signing ? 'Waiting for signature…' : 'Sign in with wallet'}</Text></Pressable>}
           {isConnected && <Pressable style={styles.secondaryButton} onPress={() => void disconnect()}><Text style={styles.secondaryText}>Disconnect</Text></Pressable>}
+          {sessionToken && <Pressable style={styles.secondaryButton} disabled={loggingOut} onPress={() => void logout()}><Text style={styles.secondaryText}>{loggingOut ? 'Signing out…' : 'Sign out and revoke session'}</Text></Pressable>}
           <Text style={styles.copySmall}>{authState}</Text>
           <Text style={styles.copySmall}>Enabled network: {enabledNetworks[0]?.name || 'Base Sepolia'}. Private keys and seed phrases never enter this app.</Text>
         </>}
