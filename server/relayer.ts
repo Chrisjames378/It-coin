@@ -90,6 +90,7 @@ app.get('/ready', async (_req, res) => {
     service: 'it-coin-relayer',
     chainId,
     services,
+    integrations: { stoatGateway: process.env.STOAT_GATEWAY_ENABLED === 'true' ? 'enabled' : 'disabled' },
     treasuryServerSigning: false,
     checkedAt: new Date().toISOString(),
   });
