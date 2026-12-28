@@ -55,6 +55,11 @@ test('rejects a Ready payload that does not include the configured server', () =
 test('requires secure gateway URL and non-empty identity configuration', () => {
   const socket = new FakeSocket();
   assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'ws://stoat.chat/events' }));
+  assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'wss://evil.example/events' }));
+  assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'wss://stoat.chat.evil.example/events' }));
+  assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'wss://user:pass@stoat.chat/events' }));
+  assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'wss://stoat.chat:9443/events' }));
+  assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), url: 'wss://stoat.chat/other' }));
   assert.throws(() => new StoatGatewayWorker({ ...config(socket, () => {}), token: ' ' }));
 });
 
