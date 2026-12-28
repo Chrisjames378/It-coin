@@ -21,6 +21,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run test:indexer
+      - run: npm run test:auth
       - run: npm run build
       - run: git diff --check
 
