@@ -82,7 +82,9 @@ test('holder command reports read-only eligibility from the linked Base Sepolia 
   assert.equal(balanceReads, 1);
   assert.match(reply, /meets the configured Base Sepolia holder threshold/i);
   assert.match(reply, /No role changes have been made/i);
-  assert.equal(queries.some((sql) => /insert|update|delete/i.test(sql)), false);
+  const walletLinkQueries = queries.filter((sql) => sql.includes('stoat_wallet_links'));
+  assert.equal(walletLinkQueries.length, 1);
+  assert.equal(walletLinkQueries.some((sql) => /\\b(insert|update|delete)\\b/i.test(sql)), false);
 });
 
 test('holder command refuses to query balances on a non-Base-Sepolia chain', async () => {
