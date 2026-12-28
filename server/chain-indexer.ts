@@ -56,24 +56,28 @@ export function startChainIndexer() {
       const latestBlock = await config.client.getBlockNumber();
       const safeTip = getSafeTip(latestBlock, confirmationDepth);
       const startBlock = BigInt(Math.max(0, Number(process.env.IT_INDEXER_START_BLOCK || 0)));
+      const firstBlock = startBlock > 0n ? startBlock : (safeTip > 2000n ? safeTip - 2000n : 0n);
       const initialCursor = getInitialCursor(startBlock, safeTip);
       await db.query(
-        `insert into chain_indexer_state (chain_id, token_address, last_scanned_block)
-         values ($1, $2, $3) on conflict (chain_id, token_address) do nothing`,
-        [config.chainId, config.tokenAddress.toLowerCase(), initialCursor.toString()],
+        `insert into chain_indexer_state (chain_id, token_address, last_scanned_block, index_start_block)
+         values ($1, $2, $3, $4) on conflict (chain_id, token_address) do nothing`,
+        [config.chainId, config.tokenAddress.toLowerCase(), initialCursor.toString(), firstBlock.toString()],
       );
 
       let state = await db.query(
-        'select last_scanned_block, last_scanned_hash from chain_indexer_state where chain_id = $1 and token_address = $2',
+        'select last_scanned_block, index_start_block, last_scanned_hash from chain_indexer_state where chain_id = $1 and token_address = $2',
         [config.chainId, config.tokenAddress.toLowerCase()],
       );
       let cursor = BigInt(state.rows[0].last_scanned_block);
       const storedHash = state.rows[0].last_scanned_hash as string | null;
+      const indexStartBlock = BigInt(state.rows[0].index_start_block || 0);
 
       if (cursor > 0n && storedHash) {
-        const canonical = await config.client.getBlock({ blockNumber: cursor });
-        if (!hasCanonicalHash(storedHash, canonical.hash)) {
-          const rewindTo = getRewindBlock(cursor);
+        const canonical = cursor <= latestBlock ? await config.client.getBlock({ blockNumber: cursor }) : null;
+        if (!canonical || !hasCanonicalHash(storedHash, canonical.hash)) {
+          // Reset the entire configured indexing window: a fixed 12-block rewind can leave
+          // orphaned events behind when a provider reports a deeper reorganisation.
+          const rewindTo = indexStartBlock > 0n ? indexStartBlock - 1n : 0n;
           const rewindBlock = await config.client.getBlock({ blockNumber: rewindTo });
           await db.query('begin');
           try {
