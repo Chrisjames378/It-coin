@@ -469,7 +469,11 @@ app.get('/api/chain/indexed-transfers', async (req, res) => {
 
 function requireRevoltAdmin(req: Request, res: Response) {
   const token = process.env.REVOLT_NOTIFY_ADMIN_TOKEN;
-  if (!token || req.header('authorization') !== `Bearer ${token}`) {
+  const supplied = req.header('authorization') || '';
+  const expected = token ? Buffer.from(`Bearer ${token}`) : Buffer.alloc(0);
+  const actual = Buffer.from(supplied);
+  const authorized = expected.length > 0 && actual.length === expected.length && timingSafeEqual(actual, expected);
+  if (!authorized) {
     res.status(401).json({ error: 'Revolt notification authorization required.' });
     return false;
   }
