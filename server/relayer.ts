@@ -36,9 +36,6 @@ const publicClient = createPublicClient({ chain, transport: http(required('IT_RP
 const walletClient = createWalletClient({ account: relayer, chain, transport: http(required('IT_RPC_URL')) });
 const redis = new Redis(required('REDIS_URL'), { maxRetriesPerRequest: 2 });
 const ai = process.env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }) : null;
-const treasuryKey = process.env.TREASURY_PRIVATE_KEY as Hex | undefined;
-const treasuryAccount = treasuryKey ? privateKeyToAccount(treasuryKey) : null;
-const treasuryClient = treasuryAccount ? createWalletClient({ account: treasuryAccount, chain, transport: http(required('IT_RPC_URL')) }) : null;
 const app = express();
 const allowedOrigins = (process.env.RELAYER_ALLOWED_ORIGINS || process.env.APP_ORIGIN || 'http://localhost:3000').split(',').map((origin) => origin.trim()).filter(Boolean);
 app.use(cors({ origin: (origin, callback) => {
@@ -95,7 +92,6 @@ const walletAddressSchema = z.string().regex(/^0x[a-fA-F0-9]{40}$/);
 const authVerifySchema = z.object({ address: walletAddressSchema, nonce: z.string().min(32).max(128), signature: z.string().regex(/^0x[a-fA-F0-9]{130}$/) });
 const dexQuoteSchema = z.object({ sellToken: walletAddressSchema, buyToken: walletAddressSchema, sellAmountBaseUnits: z.string().regex(/^\d+$/).refine((value) => BigInt(value) > 0n), takerAddress: walletAddressSchema.optional() });
 const paypalLinkSchema = z.object({ subscriptionId: z.string().min(10).max(120), planId: z.string().min(3).max(120), walletAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/) });
-const treasuryDistributionSchema = z.object({ recipient: z.string().regex(/^0x[a-fA-F0-9]{40}$/), amountBaseUnits: z.string().regex(/^\d+$/).refine((value) => BigInt(value) > 0n) });
 
 type PermitInput = z.infer<typeof permitSchema>;
 
@@ -104,7 +100,6 @@ const permitAbi = [{ type: 'function', name: 'permit', stateMutability: 'nonpaya
   { name: 'deadline', type: 'uint256' }, { name: 'v', type: 'uint8' }, { name: 'r', type: 'bytes32' }, { name: 's', type: 'bytes32' },
 ], outputs: [] }] as const;
 const nonceAbi = [{ type: 'function', name: 'nonces', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
-const erc20TransferAbi = [{ type: 'function', name: 'transfer', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }], outputs: [{ type: 'bool' }] }] as const;
 const balanceOfAbi = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ type: 'uint256' }] }] as const;
 
 const agentInstructions = {
@@ -161,12 +156,6 @@ function planBonus(planId: string) {
   const bonus = plans[planId];
   if (!bonus || !/^\d+$/.test(bonus) || !planId) throw new Error('Unknown PayPal plan.');
   return BigInt(bonus) * 10n ** 18n;
-}
-
-async function transferTreasuryTokens(recipient: Address, amount: bigint) {
-  if (!treasuryClient || !treasuryAccount) throw new Error('Treasury wallet is not configured.');
-  const { request } = await publicClient.simulateContract({ address: tokenAddress, abi: erc20TransferAbi, functionName: 'transfer', account: treasuryAccount, args: [recipient, amount] });
-  return treasuryClient.writeContract(request);
 }
 
 async function paypalAccessToken() {
@@ -263,7 +252,7 @@ async function buildAutomationContext(customContext: string) {
   const [marketResult, tokenResult, statusResult] = await Promise.allSettled([
     fetchProviderJson('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana&price_change_percentage=24h'),
     fetchProviderJson(`https://api.dexscreener.com/latest/dex/tokens/${tokenAddress}`),
-    Promise.resolve({ chainId, relayer: relayer.address, treasuryConfigured: Boolean(treasuryAccount) }),
+    Promise.resolve({ chainId, relayer: relayer.address, treasurySigningMode: 'hardware-wallet-required', treasuryServerSignerConfigured: false }),
   ]);
   const market = marketResult.status === 'fulfilled' ? marketResult.value : { unavailable: true };
   const token = tokenResult.status === 'fulfilled' ? tokenResult.value : { unavailable: true };
@@ -507,6 +496,10 @@ app.post('/api/paypal/webhook', async (req, res) => {
     if (!eventId || !subscriptionId) return res.status(202).json({ received: true, ignored: true });
     const link = await pool.query('select subscription_id, plan_id, wallet_address, status from paypal_subscriptions where subscription_id = $1', [subscriptionId]);
     if (!link.rowCount) return res.status(202).json({ received: true, linked: false });
+    // Do not mark successful payment events as processed until an owner-signed payout exists.
+    if (['BILLING.SUBSCRIPTION.ACTIVATED', 'PAYMENT.SALE.COMPLETED'].includes(eventType)) {
+      return res.status(503).json({ received: true, fulfillment: 'paused', reason: 'Treasury payouts require an explicit hardware-wallet signature.' });
+    }
     const eventInsert = await pool.query('insert into paypal_webhook_events (event_id, subscription_id, event_type) values ($1, $2, $3) on conflict do nothing returning event_id', [eventId, subscriptionId, eventType]);
     if (!eventInsert.rowCount) return res.status(200).json({ received: true, duplicate: true });
     if (!['BILLING.SUBSCRIPTION.ACTIVATED', 'PAYMENT.SALE.COMPLETED'].includes(eventType)) return res.status(200).json({ received: true, ignored: true });
@@ -522,17 +515,12 @@ app.post('/api/paypal/webhook', async (req, res) => {
   }
 });
 
-app.post('/api/treasury/distribute', async (req, res) => {
-  const adminToken = process.env.TREASURY_ADMIN_TOKEN;
-  if (!adminToken || req.header('authorization') !== `Bearer ${adminToken}`) return res.status(401).json({ error: 'Treasury authorization required.' });
-  const parsed = treasuryDistributionSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: 'Invalid treasury distribution.' });
-  try {
-    const txHash = await transferTreasuryTokens(getAddress(parsed.data.recipient), BigInt(parsed.data.amountBaseUnits));
-    return res.status(202).json({ status: 'submitted', txHash });
-  } catch (error) {
-    return res.status(422).json({ error: error instanceof Error ? error.message : 'Treasury transfer failed.' });
-  }
+app.post('/api/treasury/distribute', (_req, res) => {
+  return res.status(423).json({
+    error: 'Treasury server-side signing is disabled.',
+    reason: 'Treasury transfers must be prepared for and signed by the connected owner-controlled hardware wallet.',
+    status: 'hardware_wallet_signature_required',
+  });
 });
 
 app.post('/api/permit/submit', redisRateLimit, async (req, res) => {
