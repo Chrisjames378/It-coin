@@ -158,3 +158,13 @@ This document records the approved direction and the first safety implementation
 - Treasury wallet UI now reads the persisted indexed event feed rather than querying the RPC provider for every wallet-history refresh.
 
 This is a durable polling indexer with confirmation and cursor-based reorg recovery. It is not yet a WebSocket subscription or an independent third-party indexing service. Production readiness still requires RPC outage/reconnect, duplicate-event, reorg, and database integration tests against a deployed Base Sepolia token.
+
+
+## Revolt notification integration update
+
+- Added server-side bot status verification using Revolt's bot-token authentication.
+- Added an authenticated notification endpoint for chain, Treasury, and service alerts.
+- Added a PostgreSQL event ledger to prevent duplicate notification delivery attempts.
+- Bot tokens, alert channel IDs, and the separate notification-admin secret are environment-only; notification message bodies are not persisted.
+- Owner setup remains required: create the Revolt server, register/invite the bot with least-privilege channel permissions, and configure its token and channel ID in server-side secrets.
+- Not yet implemented: inbound bot commands, signed wallet-to-Revolt identity verification, holder-role reconciliation, and automatic subscriptions to chain events.
