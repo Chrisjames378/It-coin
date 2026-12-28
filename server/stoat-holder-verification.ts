@@ -1,0 +1,40 @@
+import { getAddress, type Address, type PublicClient } from 'viem';
+import type { Pool } from 'pg';
+
+const balanceOfAbi = [{
+  type: 'function',
+  name: 'balanceOf',
+  stateMutability: 'view',
+  inputs: [{ name: 'account', type: 'address' }],
+  outputs: [{ name: '', type: 'uint256' }],
+}] as const;
+
+const stoatUserIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * Read-only Base Sepolia holder snapshot for a previously verified Stoat link.
+ * This deliberately returns a balance, not a role decision or authorization.
+ */
+export async function getStoatHolderSnapshot(
+  database: Pick<Pool, 'query'>,
+  chainClient: Pick<PublicClient, 'chain' | 'readContract'>,
+  stoatUserId: string,
+  tokenAddress: string,
+): Promise<{ linked: false } | { linked: true; walletAddress: Address; chainId: 84532; balance: string }> {
+  if (!stoatUserIdPattern.test(stoatUserId)) throw new Error('Stoat user ID is invalid.');
+  if (chainClient.chain?.id !== 84532) throw new Error('Holder verification is restricted to Base Sepolia (84532).');
+  const token = getAddress(tokenAddress);
+  const result = await database.query<{ wallet_address: string }>(
+    'select wallet_address from stoat_wallet_links where stoat_user_id = $1 and chain_id = 84532',
+    [stoatUserId],
+  );
+  if (result.rowCount !== 1 || !result.rows[0]) return { linked: false };
+  const walletAddress = getAddress(result.rows[0].wallet_address);
+  const balance = await chainClient.readContract({
+    address: token,
+    abi: balanceOfAbi,
+    functionName: 'balanceOf',
+    args: [walletAddress],
+  });
+  return { linked: true, walletAddress, chainId: 84532, balance: balance.toString() };
+}
