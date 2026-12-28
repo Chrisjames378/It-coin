@@ -34,9 +34,12 @@ export async function withRpcRetry<T>(
   operation: () => Promise<T>,
   options: RpcRetryOptions = {},
 ): Promise<T> {
-  const requestedAttempts = options.attempts ?? 3;\n  const attempts = Number.isFinite(requestedAttempts) ? Math.max(1, Math.min(5, Math.floor(requestedAttempts))) : 3;
-  const requestedBaseDelay = options.baseDelayMs ?? 250;\n  const baseDelayMs = Number.isFinite(requestedBaseDelay) ? Math.max(0, Math.min(5000, Math.floor(requestedBaseDelay))) : 250;
-  const requestedMaxDelay = options.maxDelayMs ?? 2000;\n  const maxDelayMs = Number.isFinite(requestedMaxDelay) ? Math.max(baseDelayMs, Math.min(10000, Math.floor(requestedMaxDelay))) : Math.max(baseDelayMs, 2000);
+  const requestedAttempts = options.attempts ?? 3;
+  const attempts = Number.isFinite(requestedAttempts) ? Math.max(1, Math.min(5, Math.floor(requestedAttempts))) : 3;
+  const requestedBaseDelay = options.baseDelayMs ?? 250;
+  const baseDelayMs = Number.isFinite(requestedBaseDelay) ? Math.max(0, Math.min(5000, Math.floor(requestedBaseDelay))) : 250;
+  const requestedMaxDelay = options.maxDelayMs ?? 2000;
+  const maxDelayMs = Number.isFinite(requestedMaxDelay) ? Math.max(baseDelayMs, Math.min(10000, Math.floor(requestedMaxDelay))) : Math.max(baseDelayMs, 2000);
   const sleep = options.sleep ?? defaultSleep;
   const shouldRetry = options.shouldRetry ?? isRetryableRpcError;
 
