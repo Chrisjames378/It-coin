@@ -26,6 +26,7 @@ jobs:
       - run: npm run test:revolt
       - run: npm run test:stoat-holder
       - run: npm run test:stoat-auth
+      - run: npm run test:stoat-gateway
       - run: npm run test:revolt:db
       - run: npm run build
       - run: git diff --check
