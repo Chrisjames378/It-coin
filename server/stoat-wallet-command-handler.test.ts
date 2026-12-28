@@ -16,7 +16,7 @@ const baseConfig = (overrides: Record<string, unknown> = {}) => ({
 test('ignores events from another server before database or reply access', async () => {
   let replied = false;
   const handler = createStoatWalletCommandHandler(baseConfig({ onReply: async () => { replied = true; } }) as never);
-  await handler({ userId: 'member1', serverId: 'other' }, { type: 'Message', content: '!itcoin help' });
+  await handler({ userId: 'member1', serverId: 'other', channelId: 'channel1' }, { type: 'Message', content: '!itcoin help' });
   assert.equal(replied, false);
 });
 
@@ -24,7 +24,7 @@ test('help is replied to using the trusted principal', async () => {
   let reply = '';
   let actor = '';
   const handler = createStoatWalletCommandHandler(baseConfig({ onReply: async (principal: { userId: string }, message: string) => { actor = principal.userId; reply = message; } }) as never);
-  await handler({ userId: 'member1', serverId: 'server1' }, { type: 'Message', content: '!itcoin help' });
+  await handler({ userId: 'member1', serverId: 'server1', channelId: 'channel1' }, { type: 'Message', content: '!itcoin help' });
   assert.equal(actor, 'member1');
   assert.match(reply, /never requests a seed phrase or private key/i);
 });
