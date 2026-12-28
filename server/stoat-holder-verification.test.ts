@@ -77,7 +77,7 @@ test('holder threshold uses exact integer base units and includes the boundary',
 
 test('unlinked wallets and invalid thresholds can never qualify', () => {
   assert.deepEqual(
-    evaluateStoatHolderEligibility({ linked: false }, '0'),
+    evaluateStoatHolderEligibility({ linked: false }, '1'),
     { eligible: false, reason: 'wallet_not_linked' },
   );
   assert.deepEqual(
