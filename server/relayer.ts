@@ -384,6 +384,17 @@ app.get('/api/auth/me', async (req, res) => {
   return res.json({ address: getAddress(address), expiresAt: result.rows[0].expires_at });
 });
 
+app.post('/api/auth/logout', async (req, res) => {
+  const session = verifyWalletSessionToken(req.header('authorization'), process.env.AUTH_SESSION_SECRET);
+  if (!session) return res.status(401).json({ error: 'Valid wallet session required.' });
+  const revoked = await pool.query(
+    'update auth_sessions set revoked_at = now() where session_id = $1 and address = $2 and revoked_at is null returning session_id',
+    [session.jti, session.sub.toLowerCase()],
+  );
+  if (!revoked.rowCount) return res.status(200).json({ ok: true, alreadyRevoked: true });
+  return res.status(200).json({ ok: true, revoked: true });
+});
+
 app.get('/api/config/public', (_req, res) => res.json({ chainId, tokenAddress, spenderAddress, treasuryAddress, explorerUrl: process.env.IT_EXPLORER_URL || null, features: { market: true, dex: true, dexQuotes: Boolean(process.env.DEX_QUOTE_API_URL), auth: Boolean(process.env.AUTH_SESSION_SECRET), paypal: Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_WEBHOOK_ID), treasury: Boolean(treasuryAddress), treasurySigning: false, ai: Boolean(ai), automations: Boolean(process.env.AUTOMATION_ADMIN_TOKEN), permits: true } }));
 
 app.get('/api/dex/quote', async (req, res) => {
