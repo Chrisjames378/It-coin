@@ -299,16 +299,24 @@ let automationTickRunning = false;
 async function processDueAutomations() {
   if (automationTickRunning || !ai) return;
   automationTickRunning = true;
-  const client = await pool.connect();
+  let client: Awaited<ReturnType<typeof pool.connect>> | undefined;
+  let lockAcquired = false;
   try {
-    await client.query('select pg_advisory_lock($1)', [741902]);
+    client = await pool.connect();
+    const lock = await client.query('select pg_try_advisory_lock($1) as locked', [741902]);
+    lockAcquired = lock.rows[0]?.locked === true;
+    if (!lockAcquired) return;
     const due = await client.query('select automation_id, agent, context from ai_automations where enabled = true and next_run_at <= now() order by next_run_at asc limit 10');
     for (const automation of due.rows) await runAutomation(automation);
-    await client.query('select pg_advisory_unlock($1)', [741902]);
   } catch (error) {
     console.error('AI automation tick failed', error);
   } finally {
-    client.release();
+    if (client && lockAcquired) {
+      await client.query('select pg_advisory_unlock($1)', [741902]).catch((error) => {
+        console.error('AI automation advisory lock release failed', error);
+      });
+    }
+    client?.release();
     automationTickRunning = false;
   }
 }
