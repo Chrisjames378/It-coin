@@ -1,0 +1,86 @@
+# IT-Coin isolated Base Sepolia backend.
+# This Blueprint only plans resources; Render requires a separate explicit approval
+# before creating/deploying them. Keep this on the rebuild branch.
+services:
+  - type: web
+    name: it-coin-testnet-relayer
+    runtime: docker
+    repo: https://github.com/Chrisjames378/It-coin
+    branch: rebuild/base-sepolia-web3-foundation
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: RELAYER_PORT
+        value: "10000"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: it-coin-testnet-db
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "true"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: it-coin-testnet-redis
+          property: connectionString
+      - key: IT_CHAIN_ID
+        value: "84532"
+      - key: IT_CHAIN_NAME
+        value: Base Sepolia
+      - key: IT_RPC_URL
+        value: https://sepolia.base.org
+      - key: IT_EXPLORER_URL
+        value: https://sepolia.basescan.org
+      - key: IT_INDEXER_CONFIRMATIONS
+        value: "12"
+      - key: IT_INDEXER_CHUNK_SIZE
+        value: "500"
+      - key: IT_INDEXER_POLL_MS
+        value: "10000"
+      - key: IT_INDEXER_START_BLOCK
+        value: "0"
+      - key: APP_URL
+        value: https://it-coin-testnet.onrender.com
+      - key: APP_ORIGIN
+        value: https://it-coin-testnet.onrender.com
+      - key: RELAYER_ALLOWED_ORIGINS
+        value: https://it-coin-testnet.onrender.com
+      - key: APP_DOMAIN
+        value: it-coin-testnet.onrender.com
+      - key: AUTH_SESSION_SECRET
+        generateValue: true
+      - key: AUTOMATION_ADMIN_TOKEN
+        generateValue: true
+      - key: REVOLT_NOTIFY_ADMIN_TOKEN
+        generateValue: true
+      # These three are intentionally manual: only supply verified testnet
+      # contract addresses and a dedicated test relayer key through Render.
+      - key: IT_TOKEN_ADDRESS
+        sync: false
+      - key: IT_PERMIT_SPENDER
+        sync: false
+      - key: RELAYER_PRIVATE_KEY
+        sync: false
+      # Optional integrations remain disabled until separately configured.
+
+  - type: keyvalue
+    name: it-coin-testnet-redis
+    region: singapore
+    plan: free
+    maxmemoryPolicy: noeviction
+
+databases:
+  - name: it-coin-testnet-db
+    databaseName: itcoin
+    user: itcoin
+    region: singapore
+    plan: free
+    postgresMajorVersion: "16"
