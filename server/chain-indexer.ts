@@ -1,4 +1,5 @@
 import { getAddress, parseAbiItem, type Address } from 'viem';
+import { withRpcRetry } from './chain-rpc-policy.js';
 import { createPublicClient, defineChain, http } from 'viem';
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
@@ -53,7 +54,7 @@ export function startChainIndexer() {
       locked = lock.rows[0]?.locked === true;
       if (!locked) return;
 
-      const latestBlock = await config.client.getBlockNumber();
+      const latestBlock = await withRpcRetry(() => config.client.getBlockNumber());
       const safeTip = getSafeTip(latestBlock, confirmationDepth);
       const startBlock = BigInt(Math.max(0, Number(process.env.IT_INDEXER_START_BLOCK || 0)));
       const firstBlock = startBlock > 0n ? startBlock : (safeTip > 2000n ? safeTip - 2000n : 0n);
@@ -73,12 +74,12 @@ export function startChainIndexer() {
       const indexStartBlock = BigInt(state.rows[0].index_start_block || 0);
 
       if (cursor > 0n && storedHash) {
-        const canonical = cursor <= latestBlock ? await config.client.getBlock({ blockNumber: cursor }) : null;
+        const canonical = cursor <= latestBlock ? await withRpcRetry(() => config.client.getBlock({ blockNumber: cursor })) : null;
         if (!canonical || !hasCanonicalHash(storedHash, canonical.hash)) {
           // Reset the entire configured indexing window: a fixed 12-block rewind can leave
           // orphaned events behind when a provider reports a deeper reorganisation.
           const rewindTo = getReorgResetCursor(indexStartBlock, safeTip);
-          const rewindBlock = await config.client.getBlock({ blockNumber: rewindTo });
+          const rewindBlock = await withRpcRetry(() => config.client.getBlock({ blockNumber: rewindTo }));
           await db.query('begin');
           try {
             await db.query(
@@ -105,13 +106,13 @@ export function startChainIndexer() {
         const range = getNextBlockRange(cursor, safeTip, chunkSize);
         if (!range) break;
         const { fromBlock, toBlock } = range;
-        const logs = await config.client.getLogs({
+        const logs = await withRpcRetry(() => config.client.getLogs({
           address: config.tokenAddress,
           event: transferEvent,
           fromBlock,
           toBlock,
-        });
-        const endBlock = await config.client.getBlock({ blockNumber: toBlock });
+        }));
+        const endBlock = await withRpcRetry(() => config.client.getBlock({ blockNumber: toBlock }));
 
         await db.query('begin');
         try {
