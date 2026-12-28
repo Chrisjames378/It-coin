@@ -118,7 +118,13 @@ const agentInstructions = {
 
 function requireAutomationAdmin(req: Request, res: Response) {
   const adminToken = process.env.AUTOMATION_ADMIN_TOKEN;
-  if (!adminToken || req.header('authorization') !== `Bearer ${adminToken}`) {
+  const supplied = req.header('authorization') || '';
+  const expected = adminToken ? `Bearer ${adminToken}` : '';
+  const suppliedBytes = Buffer.from(supplied);
+  const expectedBytes = Buffer.from(expected);
+  const valid = Boolean(adminToken) && suppliedBytes.length === expectedBytes.length
+    && timingSafeEqual(suppliedBytes, expectedBytes);
+  if (!valid) {
     res.status(401).json({ error: 'Automation authorization required.' });
     return false;
   }
