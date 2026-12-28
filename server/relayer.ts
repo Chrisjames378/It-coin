@@ -501,7 +501,7 @@ app.get('/api/revolt/status', async (req, res) => {
   }
 });
 
-app.post('/api/revolt/notify', async (req, res) => {
+app.post('/api/revolt/notify', redisRateLimit, async (req, res) => {
   if (!requireRevoltAdmin(req, res)) return;
   const parsed = revoltNotifySchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid Revolt notification.' });
