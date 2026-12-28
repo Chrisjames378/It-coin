@@ -40,3 +40,12 @@ The server now has PostgreSQL tables for pending challenges and completed wallet
 The database helper requires a caller-owned transaction. It verifies the wallet signature, conditionally consumes the still-unused and unexpired challenge, then inserts the unique link. Callers must commit only after the helper returns true; otherwise they should roll back. Concurrent replay attempts cannot both consume the same challenge.
 
 CI includes PostgreSQL-backed tests for hashed nonce storage, successful one-time consumption, replay rejection, duplicate-wallet rejection, and challenge lifetime bounds. These tests run only when `TEST_DATABASE_URL` is configured; the CI PostgreSQL job supplies it.
+
+
+## Transaction ownership and retention
+
+Production callers should use `linkRevoltWalletForAuthenticatedStoatUser`, which owns the PostgreSQL transaction, checks that the challenge identity matches the authenticated Stoat identity supplied by the trusted provider adapter, and rolls back challenge consumption if the unique wallet-link insert fails. Do not pass an identity taken directly from an untrusted request body.
+
+The lower-level consume helper remains available for integration tests and carefully controlled transactional composition. It must only be used inside a transaction that commits when the link succeeds and rolls back otherwise.
+
+Expired challenges and consumed challenges are eligible for deletion after a 24-hour retention window. `pruneRevoltWalletLinkChallenges` deletes at most 1,000 rows per call and uses `FOR UPDATE SKIP LOCKED` so multiple maintenance workers can safely run concurrently. It is a maintenance helper only; no scheduler has been enabled yet.
