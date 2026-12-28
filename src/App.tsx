@@ -304,59 +304,15 @@ export default function App() {
     }
   };
 
-  // Deploy New Custom Coin
+  // On-chain token deployment remains disabled until the Base Sepolia wallet-signed flow is complete.
   const handleDeployCoin = (
-    name: string,
-    symbol: string,
-    supply: number,
-    price: number,
-    lore: string
+    _name: string,
+    _symbol: string,
+    _supply: number,
+    _price: number,
+    _lore: string
   ) => {
-    showToast('Token deployment is preview-only. A verified Base Sepolia deployment and hardware-wallet signature flow are required before any token can be created.', 'info');
-    return;
-    if (coins.some((c) => c.symbol === symbol)) {
-      showToast(`Token symbol $${symbol} already exists! Please choose a unique ticker.`, "error");
-      return;
-    }
-
-    const newCoin: Coin = {
-      symbol,
-      name,
-      price,
-      change24h: 0.0,
-      high24h: price * 1.1,
-      low24h: price * 0.9,
-      mcap: Math.round(price * supply),
-      holders: 1,
-      supply,
-      history: [price * 0.95, price],
-      volume: 45000,
-      lore: lore || 'User-deployed autonomous token asset.',
-      isUserDeployed: true,
-    };
-
-    setCoins((prev) => [...prev, newCoin]);
-
-    // Mint 10% initial supply to founder portfolio
-    const initialAirdrop = supply * 0.1;
-    setPortfolio((prev) => ({
-      ...prev,
-      [symbol]: { amount: (prev[symbol]?.amount || 0) + initialAirdrop },
-    }));
-
-    // Add Deployment Mint Fee to Treasury
-    setTreasury((prev) => ({
-      ...prev,
-      accumulatedFeesUSD: prev.accumulatedFeesUSD + prev.deploymentFeeUSD,
-      totalCoinsCreated: prev.totalCoinsCreated + 1,
-    }));
-
-    setSelectedSymbol(symbol);
-    setCurrentTab('exchange');
-    showToast(
-      `Compiled & deployed $${symbol}! +$${treasury.deploymentFeeUSD.toFixed(2)} Mint Fee collected to Treasury. Received ${initialAirdrop.toLocaleString()} founder tokens!`,
-      "success"
-    );
+    showToast('Token deployment is preview-only. No token was created and no deployment fee was collected. A verified Base Sepolia deployment and hardware-wallet signature flow are still required.', 'info');
   };
 
   // Update Treasury Settings
