@@ -59,15 +59,27 @@ app.use((req, res, next) => {
 });
 
 const requestMetrics = new Map<string, { count: number; errors: number; totalMs: number }>();
+const MAX_METRIC_ROUTES = 100;
 app.use((req, res, next) => {
   const started = Date.now();
   res.on('finish', () => {
-    const key = `${req.method} ${req.route?.path || req.path}`;
-    const current = requestMetrics.get(key) || { count: 0, errors: 0, totalMs: 0 };
-    current.count += 1;
-    current.errors += res.statusCode >= 500 ? 1 : 0;
-    current.totalMs += Date.now() - started;
-    requestMetrics.set(key, current);
+    // Use Express's registered route template, never the raw URL path. Unknown
+    // paths share one bucket so random URLs cannot grow this map without bound.
+    const route = typeof req.route?.path === 'string' ? req.route.path : 'unmatched';
+    const key = `${req.method} ${route}`;
+    const current = requestMetrics.get(key);
+    if (current) {
+      current.count += 1;
+      current.errors += res.statusCode >= 500 ? 1 : 0;
+      current.totalMs += Date.now() - started;
+      return;
+    }
+    if (requestMetrics.size >= MAX_METRIC_ROUTES) return;
+    requestMetrics.set(key, {
+      count: 1,
+      errors: res.statusCode >= 500 ? 1 : 0,
+      totalMs: Date.now() - started,
+    });
   });
   next();
 });
