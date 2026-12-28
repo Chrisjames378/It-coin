@@ -88,3 +88,20 @@ npm run lint
 ```
 
 The tests use a mocked provider verifier and do not establish live Stoat authentication.
+
+
+## Stoat gateway identity extraction
+
+The gateway identity parser now models the documented Stoat event flow: a bot authenticates to the Events WebSocket, receives `Authenticated`, then receives `Ready` and subsequent `Message` events. A trusted channel-to-server index is built only from the authenticated session's `Ready` payload. Message actors are accepted only for server channels mapped by that payload; bot-authored messages, group/DM channels, malformed IDs, non-message events, and unauthenticated sessions are rejected. Stoat `Bulk` event wrappers are safely flattened.
+
+This is a tested event-parsing foundation, not yet a running WebSocket client. The production gateway worker still needs connection lifecycle handling (TLS/WSS, token from secret storage, Authenticated/Ready state machine, Ping/Pong, reconnect/backoff, Logout and shutdown), and must pass only events from that live authenticated connection into this parser. Do not accept client-posted gateway events as proof of identity.
+
+Focused checks:
+
+```bash
+npm run test:stoat-gateway
+npm run test:stoat-auth
+npm run lint
+```
+
+The parser tests use synthetic event objects and do not authenticate to Stoat or prove live server membership.
