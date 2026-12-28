@@ -27,6 +27,7 @@ const required = (name: string) => {
 };
 
 const chainId = Number(required('IT_CHAIN_ID'));
+if (chainId !== 84532) throw new Error('This build is restricted to Base Sepolia (84532). Mainnet relayer operations are disabled pending explicit owner approval.');
 const tokenAddress = getAddress(required('IT_TOKEN_ADDRESS'));
 const spenderAddress = getAddress(required('IT_PERMIT_SPENDER'));
 const relayerKey = required('RELAYER_PRIVATE_KEY') as Hex;
