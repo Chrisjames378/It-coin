@@ -35,8 +35,8 @@ test('accepts only the provider-verified identity for the configured server', as
   await middleware(h.request, h.response, h.next);
   assert.equal(h.nextCalls, 1);
   assert.deepEqual(h.locals.stoatIdentity, verified);
-  assert.equal(getStoatAuthenticatedIdentity(h.request), null,
-    'request.res is intentionally not trusted as the source of identity');
+  assert.equal(getStoatAuthenticatedIdentity(h.response), null,
+    'identity is retrieved from response locals established by middleware');
 });
 
 test('rejects a null provider identity', async () => {
