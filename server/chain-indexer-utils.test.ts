@@ -5,6 +5,7 @@ import {
   getInitialCursor,
   getNextBlockRange,
   getReorgResetCursor,
+  getRewindBlock,
   getSafeTip,
   hasCanonicalHash,
 } from './chain-indexer-utils.js';
@@ -54,4 +55,44 @@ test('effective scan cursor never scans below the configured start block', () =>
   assert.equal(getEffectiveScanCursor(6000n, 5000n), 6000n);
   assert.equal(getEffectiveScanCursor(0n, 0n), 0n);
   assert.throws(() => getEffectiveScanCursor(-1n, 10n), /negative/);
+});
+
+
+test('reorg rewind window is bounded at genesis and rejects invalid values', () => {
+  assert.equal(getRewindBlock(100n, 12n), 88n);
+  assert.equal(getRewindBlock(12n, 12n), 0n);
+  assert.equal(getRewindBlock(3n, 12n), 0n);
+  assert.equal(getRewindBlock(100n, 0n), 100n);
+  assert.throws(() => getRewindBlock(-1n), /invalid/);
+  assert.throws(() => getRewindBlock(10n, -1n), /invalid/);
+});
+
+test('block range planner remains contiguous for a wide set of cursors and chunk sizes', () => {
+  for (let safeTip = 0n; safeTip <= 80n; safeTip += 1n) {
+    for (let chunkSize = 1n; chunkSize <= 13n; chunkSize += 1n) {
+      let cursor = 0n;
+      let expectedNext = 1n;
+      while (cursor < safeTip) {
+        const range = getNextBlockRange(cursor, safeTip, chunkSize);
+        assert.ok(range, 'a range must exist while the cursor is behind the safe tip');
+        assert.equal(range.fromBlock, expectedNext);
+        assert.ok(range.toBlock >= range.fromBlock);
+        assert.ok(range.toBlock <= safeTip);
+        assert.ok(range.toBlock - range.fromBlock + 1n <= chunkSize);
+        cursor = range.toBlock;
+        expectedNext = cursor + 1n;
+      }
+      assert.equal(getNextBlockRange(cursor, safeTip, chunkSize), null);
+    }
+  }
+});
+
+test('initial backfill cursor never moves past the safe tip or below genesis', () => {
+  for (let safeTip = 0n; safeTip <= 5000n; safeTip += 37n) {
+    const cursor = getInitialCursor(0n, safeTip);
+    assert.ok(cursor >= 0n);
+    assert.ok(cursor <= safeTip);
+    assert.equal(getEffectiveScanCursor(cursor, 0n), cursor);
+  }
+  assert.throws(() => getInitialCursor(0n, 10n, 0n), /invalid/);
 });
