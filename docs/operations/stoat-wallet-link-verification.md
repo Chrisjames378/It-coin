@@ -105,3 +105,14 @@ npm run lint
 ```
 
 The parser tests use synthetic event objects and do not authenticate to Stoat or prove live server membership.
+
+
+## Persistent gateway worker foundation
+
+The `server/stoat-gateway-worker.ts` module now implements a persistent Events WebSocket lifecycle around the identity parser. It requires a WSS endpoint, server-side bot token, configured bot user ID, and configured Stoat server ID. It sends the documented `Authenticate` event after socket open (the token is not placed in the URL), waits for `Authenticated` and then `Ready`, builds the channel/server index from that session's Ready payload, and only then forwards non-bot messages from the configured server to the application callback.
+
+The worker sends Ping frames every 20 seconds after Ready, rejects a Ready payload that does not include the configured server, closes on provider Error/Logout, enforces an authentication timeout, reconnects with bounded exponential backoff, and supports explicit shutdown. Callback errors are contained and do not change gateway authentication state.
+
+Configuration is intentionally not wired into the running relayer yet. Before enabling it, the operator must configure the correct Events WSS URL, bot token in secret storage, bot user ID, server ID, and a reviewed message-command handler. The worker does not itself create wallet links, grant roles, or authorize token actions.
+
+Focused tests use a fake socket and cover authentication sequencing, message gating, server allow-listing, secure URL validation, and shutdown. They do not prove connectivity to a live Stoat server.
