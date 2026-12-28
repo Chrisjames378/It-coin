@@ -13,7 +13,8 @@
     "lint": "tsc --noEmit",
     "test:indexer": "node --import tsx --test server/chain-indexer-utils.test.ts",
     "test:auth": "node --import tsx --test server/wallet-session-token.test.ts",
-    "test": "npm run test:indexer && npm run test:auth"
+    "test": "npm run test:indexer && npm run test:auth",
+    "test:indexer:db": "node --import tsx --test server/chain-indexer-db.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
