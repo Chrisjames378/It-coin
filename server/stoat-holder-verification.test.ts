@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getStoatHolderSnapshot } from './stoat-holder-verification.js';
+import { evaluateStoatHolderEligibility, getStoatHolderSnapshot } from './stoat-holder-verification.js';
 
 const wallet = '0x0000000000000000000000000000000000000001';
 const token = '0x0000000000000000000000000000000000000002';
@@ -62,4 +62,26 @@ test('rejects malformed Stoat identity before querying the database', async () =
     /Stoat user ID is invalid/,
   );
   assert.equal(deps.queries.length, 0);
+});
+
+test('holder threshold uses exact integer base units and includes the boundary', () => {
+  assert.deepEqual(
+    evaluateStoatHolderEligibility({ linked: true, balance: '1000000000000000000' }, '1000000000000000000'),
+    { eligible: true, reason: 'threshold_met', balance: '1000000000000000000' },
+  );
+  assert.deepEqual(
+    evaluateStoatHolderEligibility({ linked: true, balance: '999999999999999999' }, '1000000000000000000'),
+    { eligible: false, reason: 'below_threshold' },
+  );
+});
+
+test('unlinked wallets and invalid thresholds can never qualify', () => {
+  assert.deepEqual(
+    evaluateStoatHolderEligibility({ linked: false }, '0'),
+    { eligible: false, reason: 'wallet_not_linked' },
+  );
+  assert.deepEqual(
+    evaluateStoatHolderEligibility({ linked: true, balance: '999' }, '-1'),
+    { eligible: false, reason: 'invalid_threshold' },
+  );
 });
