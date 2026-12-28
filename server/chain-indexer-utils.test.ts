@@ -4,6 +4,7 @@ import {
   getInitialCursor,
   getNextBlockRange,
   getRewindBlock,
+  getReorgResetCursor,
   getSafeTip,
   hasCanonicalHash,
 } from './chain-indexer-utils.js';
@@ -45,4 +46,10 @@ test('invalid block configuration is rejected', () => {
   assert.throws(() => getInitialCursor(-1n, 10n), /invalid/);
   assert.throws(() => getNextBlockRange(0n, 10n, 0n), /invalid/);
   assert.throws(() => getRewindBlock(1n, -1n), /invalid/);
+});
+
+test('deep reorg recovery resets to the first configured index block', () => {
+  assert.equal(getReorgResetCursor(500n), 499n);
+  assert.equal(getReorgResetCursor(0n), 0n);
+  assert.throws(() => getReorgResetCursor(-1n), /negative/);
 });
