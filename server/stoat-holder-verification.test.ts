@@ -5,7 +5,7 @@ import { evaluateStoatHolderEligibility, getStoatHolderSnapshot } from './stoat-
 const wallet = '0x0000000000000000000000000000000000000001';
 const token = '0x0000000000000000000000000000000000000002';
 
-function dependencies(options: { chainId?: number; linked?: boolean; balance?: bigint } = {}) {
+function dependencies(options: { chainId?: number; linked?: boolean; balance?: bigint; walletAddress?: string } = {}) {
   const queries: unknown[] = [];
   const reads: unknown[] = [];
   const database = {
@@ -13,7 +13,7 @@ function dependencies(options: { chainId?: number; linked?: boolean; balance?: b
       queries.push({ sql, params });
       return options.linked === false
         ? { rowCount: 0, rows: [] }
-        : { rowCount: 1, rows: [{ wallet_address: wallet }] };
+        : { rowCount: 1, rows: [{ wallet_address: options.walletAddress ?? wallet }] };
     },
   };
   const chainClient = {
@@ -109,4 +109,29 @@ test('propagates Base Sepolia RPC failures instead of returning a false zero bal
     getStoatHolderSnapshot(deps.database as never, deps.chainClient as never, 'stoat_user_5', token),
     /Base Sepolia RPC unavailable/,
   );
+});
+
+
+test('rejects a zero token contract before querying the database', async () => {
+  const deps = dependencies();
+  await assert.rejects(
+    getStoatHolderSnapshot(
+      deps.database as never,
+      deps.chainClient as never,
+      'stoat_user_6',
+      '0x0000000000000000000000000000000000000000',
+    ),
+    /must not be the zero address/,
+  );
+  assert.equal(deps.queries.length, 0);
+  assert.equal(deps.reads.length, 0);
+});
+
+test('rejects a zero linked wallet before making an RPC request', async () => {
+  const deps = dependencies({ walletAddress: '0x0000000000000000000000000000000000000000' });
+  await assert.rejects(
+    getStoatHolderSnapshot(deps.database as never, deps.chainClient as never, 'stoat_user_7', token),
+    /Linked wallet address must not be the zero address/,
+  );
+  assert.equal(deps.reads.length, 0);
 });
