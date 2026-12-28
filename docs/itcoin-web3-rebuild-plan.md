@@ -137,7 +137,9 @@ The current demo includes local/sample portfolio and Treasury values and a sampl
 - Treasury status reads only a public `IT_TREASURY_ADDRESS`; signing is explicitly disabled.
 - The legacy server-side Treasury distribution endpoint is locked (HTTP 423).
 - A read-only `GET /api/chain/transfers?wallet=0x...` endpoint reads verified ERC-20 Transfer logs from Base Sepolia, capped to a recent 2,000-block window.
-- The Treasury dashboard displays the public hardware-wallet address, read-only on-chain balances, and recent explorer-linked transfers.
+- The Treasury dashboard monitors the connected wallet address (or a configured public Treasury address) and displays read-only on-chain balances and recent explorer-linked transfers.
+- The browser wallet flow now requires Base Sepolia; hardware wallets can be connected through a compatible EVM wallet such as MetaMask.
+- The local USD figure is labelled as preview-only.
 - Demo wallet cash, seeded token balances, simulated Treasury earnings, local token deployment, fake PayPal cash credits, and quest token rewards are no longer presented as completed real transactions.
 - PayPal activation/payment webhooks pause token fulfillment with HTTP 503 until an owner-signed payout workflow is implemented; payment events are not marked processed before fulfillment can occur.
 
