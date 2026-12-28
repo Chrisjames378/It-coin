@@ -15,6 +15,9 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
   const [address, setAddress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [authStatus, setAuthStatus] = useState<'idle' | 'signing' | 'verified'>('idle');
+  const [stoatChallenge, setStoatChallenge] = useState('');
+  const [stoatStatus, setStoatStatus] = useState<'idle' | 'signing' | 'linked'>('idle');
+  const [stoatError, setStoatError] = useState<string | null>(null);
   const hasInjectedWallet = typeof window !== 'undefined' && Boolean(window.ethereum);
 
   if (!isOpen) return null;
@@ -52,6 +55,45 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
     }
   };
 
+  const submitStoatWalletLink = async () => {
+    setStoatError(null);
+    if (!window.ethereum || !address) {
+      setStoatError('Connect your EVM wallet first.');
+      return;
+    }
+    if (!API_URL) {
+      setStoatError('Wallet-link service is not configured. Please try again when the testnet API is online.');
+      return;
+    }
+    const nonceMatch = stoatChallenge.match(/^Nonce:\\s*([a-fA-F0-9]{64})\\s*$/m);
+    if (!nonceMatch) {
+      setStoatError('Paste the complete wallet-link message from the Stoat bot, including its Nonce line.');
+      return;
+    }
+    try {
+      setStoatStatus('signing');
+      const chainId = await window.ethereum.request({ method: 'eth_chainId' }) as string;
+      if (chainId.toLowerCase() !== '0x14a34') throw new Error('Switch your wallet to Base Sepolia before signing.');
+      const signature = await window.ethereum.request({
+        method: 'personal_sign',
+        params: [stoatChallenge.trim(), address],
+      }) as string;
+      const response = await fetch(`${API_URL}/api/stoat/wallet-link/submit`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nonce: nonceMatch[1], signature }),
+      });
+      const result = await response.json() as { linked?: boolean; error?: string; walletAddress?: string };
+      if (!response.ok || !result.linked) throw new Error(result.error || 'Wallet-link verification failed.');
+      setStoatStatus('linked');
+      setStoatChallenge('');
+      setStoatError(null);
+    } catch (err) {
+      setStoatStatus('idle');
+      setStoatError(err instanceof Error ? err.message : 'Wallet-link signing was rejected.');
+    }
+  };
+
   const shortAddress = address ? `${address.slice(0, 6)}…${address.slice(-4)}` : null;
 
   return (
@@ -76,6 +118,27 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
         </button>
 
         {error && <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-200">{error}</div>}
+
+        <section className="rounded-2xl border border-sky-400/20 bg-sky-400/[0.05] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div><p className="eyebrow text-sky-300">Stoat account link</p><h4 className="text-sm font-semibold text-white mt-1">Verify wallet ownership</h4></div>
+            <span className="text-[10px] uppercase tracking-wider text-slate-500">Base Sepolia</span>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-400">Run <code>!itcoin link 0xYourWallet</code> in the official IT-Coin Stoat server. Paste the complete message returned by the bot, then sign it with your connected wallet. Signing proves ownership only; it cannot move tokens or change roles.</p>
+          <textarea
+            value={stoatChallenge}
+            onChange={(event) => setStoatChallenge(event.target.value)}
+            placeholder="Paste the complete wallet-link challenge message here…"
+            rows={5}
+            className="w-full rounded-xl border border-white/10 bg-[#090d11] p-3 text-xs text-slate-200 placeholder:text-slate-600 focus:border-sky-400/60 focus:outline-none"
+            aria-label="Stoat wallet-link challenge message"
+          />
+          <button onClick={submitStoatWalletLink} disabled={!address || stoatStatus === 'signing' || stoatStatus === 'linked'} className="w-full rounded-xl border border-sky-400/30 bg-sky-400/10 px-4 py-3 text-xs font-bold text-sky-200 hover:bg-sky-400/15 disabled:opacity-50">
+            {stoatStatus === 'signing' ? 'Waiting for wallet signature…' : stoatStatus === 'linked' ? 'Wallet successfully linked' : 'Sign challenge and link wallet'}
+          </button>
+          {stoatStatus === 'linked' && <p role="status" className="text-xs text-emerald-300">Wallet ownership verified and linked. No transaction or role change was made.</p>}
+          {stoatError && <p role="alert" className="text-xs text-amber-200">{stoatError}</p>}
+        </section>
 
         <div className="grid grid-cols-2 gap-3 text-xs">
           <div className="rounded-xl border border-white/10 bg-[#090d11] p-3"><ShieldCheck className="w-4 h-4 text-emerald-400 mb-2" /><span className="text-slate-300">{authStatus === 'verified' ? 'Verified session' : authStatus === 'signing' ? 'Sign to verify' : 'Self-custody'}</span><p className="text-slate-500 mt-1">{authStatus === 'verified' ? 'Wallet ownership verified by the server.' : 'Keys stay in your wallet.'}</p></div>
