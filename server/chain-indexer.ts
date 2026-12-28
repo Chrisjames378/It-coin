@@ -77,7 +77,7 @@ export function startChainIndexer() {
         if (!canonical || !hasCanonicalHash(storedHash, canonical.hash)) {
           // Reset the entire configured indexing window: a fixed 12-block rewind can leave
           // orphaned events behind when a provider reports a deeper reorganisation.
-          const rewindTo = getReorgResetCursor(indexStartBlock);
+          const rewindTo = getReorgResetCursor(indexStartBlock, safeTip);
           const rewindBlock = await config.client.getBlock({ blockNumber: rewindTo });
           await db.query('begin');
           try {
