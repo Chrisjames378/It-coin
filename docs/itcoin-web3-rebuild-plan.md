@@ -168,3 +168,12 @@ This is a durable polling indexer with confirmation and cursor-based reorg recov
 - Bot tokens, alert channel IDs, and the separate notification-admin secret are environment-only; notification message bodies are not persisted.
 - Owner setup remains required: create the Revolt server, register/invite the bot with least-privilege channel permissions, and configure its token and channel ID in server-side secrets.
 - Not yet implemented: inbound bot commands, signed wallet-to-Revolt identity verification, holder-role reconciliation, and automatic subscriptions to chain events.
+
+
+## Indexer test and hardening update
+
+- Extracted deterministic safe-tip, initial-cursor, bounded-range, reorg-rewind, and canonical-hash helpers.
+- Added six unit tests covering confirmation boundaries, backfill cursor offsets, contiguous bounded chunks, reorg rewind, case-insensitive hash comparison, and invalid configuration.
+- Added `npm run test:indexer` and made it part of the required validation CI job.
+- Wrapped reorg cleanup and cursor update in a database transaction with rollback on failure.
+- Hardened Revolt admin bearer-token comparison with a constant-time comparison.
