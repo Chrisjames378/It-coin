@@ -52,9 +52,15 @@ export class StoatGatewayWorker {
     // The gateway receives the bot credential during Authenticate. Restrict
     // the destination to the canonical Stoat host to prevent a misconfigured
     // environment variable from sending that credential to an arbitrary WSS host.
+    const queryKeys = [...parsed.searchParams.keys()];
+    const allowedQuery = queryKeys.every((key) => key === 'version' || key === 'format')
+      && parsed.searchParams.getAll('version').length <= 1
+      && parsed.searchParams.getAll('format').length <= 1
+      && (!parsed.searchParams.has('version') || parsed.searchParams.get('version') === '1')
+      && (!parsed.searchParams.has('format') || parsed.searchParams.get('format') === 'json');
     if (parsed.protocol !== 'wss:' || parsed.hostname !== 'stoat.chat'
       || parsed.port || parsed.username || parsed.password || parsed.pathname !== '/events'
-      || parsed.hash || !idPattern.test(config.botUserId)
+      || parsed.hash || !allowedQuery || !idPattern.test(config.botUserId)
       || !idPattern.test(config.serverId) || !config.token.trim()) {
       throw new Error('Stoat gateway requires the canonical WSS endpoint, bot identity, server identity, and token.');
     }
