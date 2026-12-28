@@ -64,7 +64,7 @@ const MAX_METRIC_ROUTES = 100;
 // Liveness is intentionally dependency-free so orchestrators can distinguish a
 // running process from a temporarily unavailable backing service.
 app.get('/health', (_req, res) => {
-  return res.status(200).json({ ok: true, service: 'it-coin-relayer', chainId, treasuryServerSigning: false });
+  return res.status(200).json({ ok: true, service: 'it-coin-relayer', chainId, relayer: relayer.address, treasuryServerSigning: false });
 });
 
 // Readiness verifies the dependencies required to serve wallet and chain APIs.
@@ -260,22 +260,6 @@ async function claimRequest(input: PermitInput) {
   const existing = await pool.query('select request_id, status, tx_hash, error from relayer_requests where request_id = $1 or (chain_id = $2 and token_address = $3 and owner = $4 and permit_nonce = $5) limit 1', [input.requestId, chainId, tokenAddress.toLowerCase(), owner.toLowerCase(), input.nonce]);
   return { kind: 'existing' as const, record: existing.rows[0] };
 }
-
-app.get('/health', async (_req, res) => {
-  try { await redis.ping(); await pool.query('select 1'); res.json({ ok: true, chainId, relayer: relayer.address }); }
-  catch { res.status(503).json({ ok: false }); }
-});
-
-app.get('/ready', async (_req, res) => {
-  try {
-    await redis.ping();
-    await pool.query('select 1');
-    const blockNumber = await publicClient.getBlockNumber();
-    return res.json({ ok: true, chainId, relayer: relayer.address, blockNumber: blockNumber.toString() });
-  } catch (error) {
-    return res.status(503).json({ ok: false, error: error instanceof Error ? error.message : 'Dependencies unavailable.' });
-  }
-});
 
 app.get('/metrics', (_req, res) => {
   res.type('text/plain').send([...requestMetrics.entries()].map(([route, value]) => {
