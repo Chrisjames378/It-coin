@@ -149,10 +149,10 @@ function AppContent() {
           {isConnected && chainId !== String(TARGET_CHAIN_ID) && <Pressable style={styles.secondaryButton} onPress={() => void switchNetwork('eip155:84532')}><Text style={styles.secondaryText}>Switch to Base Sepolia</Text></Pressable>}
           {isConnected && <Pressable style={styles.button} disabled={signing || chainId !== String(TARGET_CHAIN_ID)} onPress={() => void authenticate()}><Text style={styles.buttonText}>{signing ? 'Waiting for signature…' : 'Sign in with wallet'}</Text></Pressable>}
           {isConnected && <Pressable style={styles.secondaryButton} onPress={() => void disconnect()}><Text style={styles.secondaryText}>Disconnect</Text></Pressable>}
-          {sessionToken && <Pressable style={styles.secondaryButton} disabled={loggingOut} onPress={() => void logout()}><Text style={styles.secondaryText}>{loggingOut ? 'Signing out…' : 'Sign out and revoke session'}</Text></Pressable>}
           <Text style={styles.copySmall}>{authState}</Text>
           <Text style={styles.copySmall}>Enabled network: {enabledNetworks[0]?.name || 'Base Sepolia'}. Private keys and seed phrases never enter this app.</Text>
         </>}
+        {sessionToken && <Pressable style={styles.secondaryButton} disabled={loggingOut} onPress={() => void logout()}><Text style={styles.secondaryText}>{loggingOut ? 'Signing out…' : 'Sign out and revoke session'}</Text></Pressable>}
       </View>
       {process.env.EXPO_PUBLIC_WEB_APP_URL && <Pressable style={styles.button} onPress={openWebApp}><Text style={styles.buttonText}>Open web app</Text></Pressable>}
     </View>
