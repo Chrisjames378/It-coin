@@ -24,6 +24,7 @@ import { pool, ensureSchema } from './db.js';
 import { createWalletSessionToken, verifyWalletSessionToken } from './wallet-session-token.js';
 import { revokeWalletSession } from './wallet-session-revocation.js';
 import { startChainIndexer } from './chain-indexer.js';
+import { submitRevoltWalletLinkSignature } from './revolt-wallet-link.js';
 
 const required = (name: string) => {
   const value = process.env[name];
@@ -139,6 +140,7 @@ const automationCreateSchema = z.object({
 const automationPatchSchema = z.object({ enabled: z.boolean() });
 const automationIdSchema = z.string().uuid();
 const revoltNotifySchema = z.object({ eventId: z.string().uuid(), eventType: z.enum(['chain.transfer', 'treasury.alert', 'service.alert']), message: z.string().trim().min(1).max(1800) });
+const stoatWalletLinkSignatureSchema = z.object({ nonce: z.string().regex(/^[a-fA-F0-9]{64}$/), signature: z.string().regex(/^0x[a-fA-F0-9]{130}$/) });
 const walletAddressSchema = z.string().regex(/^0x[a-fA-F0-9]{40}$/);
 const authVerifySchema = z.object({ address: walletAddressSchema, nonce: z.string().min(32).max(128), signature: z.string().regex(/^0x[a-fA-F0-9]{130}$/) });
 const dexQuoteSchema = z.object({ sellToken: walletAddressSchema, buyToken: walletAddressSchema, sellAmountBaseUnits: z.string().regex(/^\d+$/).refine((value) => BigInt(value) > 0n), takerAddress: walletAddressSchema.optional() });
@@ -536,6 +538,26 @@ function revoltApiBase() {
   }
   return `${url.origin}${url.pathname}`;
 }
+
+
+
+app.post('/api/stoat/wallet-link/submit', redisRateLimit, async (req, res) => {
+  const parsed = stoatWalletLinkSignatureSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid wallet-link signature payload.' });
+  try {
+    const result = await submitRevoltWalletLinkSignature(pool, parsed.data.nonce, parsed.data.signature);
+    if (!result.linked) return res.status(422).json({ linked: false, error: 'Challenge is invalid, expired, already used, or the wallet signature does not match.' });
+    return res.status(200).json({
+      linked: true,
+      chainId: 84532,
+      walletAddress: result.walletAddress,
+      message: 'Wallet ownership verified and linked to the Stoat identity embedded in the issued challenge. No token transfer or role change was performed.',
+    });
+  } catch (error) {
+    console.error('Stoat wallet-link submission failed', error);
+    return res.status(503).json({ linked: false, error: 'Wallet-link verification is temporarily unavailable.' });
+  }
+});
 
 app.get('/api/revolt/status', redisRateLimit, async (req, res) => {
   if (!requireRevoltAdmin(req, res)) return;
