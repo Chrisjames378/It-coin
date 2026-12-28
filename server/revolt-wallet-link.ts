@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { getAddress, verifyMessage, type Address, type Hex } from 'viem';
-import type { PoolClient } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 
 export interface RevoltWalletLinkChallenge {
   domain: string;
@@ -127,4 +127,67 @@ export async function consumeRevoltWalletLinkChallenge(
     [challenge.revoltUserId, challenge.walletAddress.toLowerCase()],
   );
   return linked.rowCount === 1;
+}
+
+
+/**
+ * Transaction-owning entry point. The authenticated Stoat identity must come
+ * from the verified provider session, never from an untrusted request body.
+ * A failed uniqueness check rolls back challenge consumption as well.
+ */
+export async function linkRevoltWalletForAuthenticatedStoatUser(
+  pool: Pool,
+  authenticatedStoatUserId: string,
+  challenge: RevoltWalletLinkChallenge,
+  signature: string,
+  nowSeconds = Math.floor(Date.now() / 1000),
+): Promise<boolean> {
+  if (challenge.revoltUserId !== authenticatedStoatUserId) return false;
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const linked = await consumeRevoltWalletLinkChallenge(client, challenge, signature, nowSeconds);
+    if (!linked) {
+      await client.query('rollback');
+      return false;
+    }
+    await client.query('commit');
+    return true;
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Bounded cleanup for expired or old consumed challenges. Call from a
+ * scheduled maintenance task; the limit prevents a large delete transaction.
+ */
+export async function pruneRevoltWalletLinkChallenges(
+  client: PoolClient,
+  batchSize = 250,
+  nowSeconds = Math.floor(Date.now() / 1000),
+): Promise<number> {
+  if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 1000) {
+    throw new Error('Challenge cleanup batch size must be between 1 and 1000.');
+  }
+  const result = await client.query(
+    `with stale as (
+       select nonce_hash
+         from stoat_wallet_link_challenges
+        where expires_at < to_timestamp($1) - interval '24 hours'
+           or consumed_at < to_timestamp($1) - interval '24 hours'
+        order by expires_at asc
+        limit $2
+        for update skip locked
+     )
+     delete from stoat_wallet_link_challenges challenge
+      using stale
+      where challenge.nonce_hash = stale.nonce_hash
+      returning challenge.nonce_hash`,
+    [nowSeconds, batchSize],
+  );
+  return result.rowCount ?? 0;
 }
