@@ -89,3 +89,24 @@ test('unlinked wallets and invalid thresholds can never qualify', () => {
     { eligible: false, reason: 'invalid_threshold' },
   );
 });
+
+
+test('rejects an untrusted or malformed token address before querying the database', async () => {
+  const deps = dependencies();
+  await assert.rejects(
+    getStoatHolderSnapshot(deps.database as never, deps.chainClient as never, 'stoat_user_4', 'not-an-address'),
+  );
+  assert.equal(deps.queries.length, 0);
+  assert.equal(deps.reads.length, 0);
+});
+
+test('propagates Base Sepolia RPC failures instead of returning a false zero balance', async () => {
+  const deps = dependencies();
+  deps.chainClient.readContract = async () => {
+    throw new Error('Base Sepolia RPC unavailable');
+  };
+  await assert.rejects(
+    getStoatHolderSnapshot(deps.database as never, deps.chainClient as never, 'stoat_user_5', token),
+    /Base Sepolia RPC unavailable/,
+  );
+});
