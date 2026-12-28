@@ -80,19 +80,19 @@ test('PostgreSQL challenge is hashed at rest and can be consumed once', { skip: 
   }
 });
 
-test('PostgreSQL rejects a second Stoat identity for an already-linked wallet', { skip: !enabled }, async () => {
+test('PostgreSQL rejects a second Stoat identity for an already-linked wallet', { skip: !enabled }, async () => {\n  const secondAccount = privateKeyToAccount('0xabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd');
   const client = await pool!.connect();
   try {
     await client.query('begin');
     const challenge = await createRevoltWalletLinkChallenge(client, {
-      domain, revoltUserId: `${userPrefix}_two`, walletAddress: account.address,
+      domain, revoltUserId: `${userPrefix}_two`, walletAddress: secondAccount.address,
     }, 1_800_000_000, 300);
     const hash = (await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex');
     nonceHashes.push(hash);
-    const signature = await account.signMessage({
+    const signature = await secondAccount.signMessage({
       message: [
         `${domain} requests proof of wallet ownership for Stoat account:`,
-        challenge.revoltUserId, '', `Wallet: ${account.address}`,
+        challenge.revoltUserId, '', `Wallet: ${secondAccount.address}`,
         'Purpose: Link this Stoat account to this IT-Coin wallet.',
         'Chain ID: 84532', `Nonce: ${challenge.nonce}`,
         `Issued At: ${new Date(challenge.issuedAt * 1000).toISOString()}`,
@@ -103,7 +103,7 @@ test('PostgreSQL rejects a second Stoat identity for an already-linked wallet', 
     // Reserve the wallet for a different identity to exercise the uniqueness guard.
     await client.query(
       'insert into stoat_wallet_links (stoat_user_id, wallet_address, chain_id) values ($1, $2, 84532)',
-      [`${userPrefix}_reserved`, account.address.toLowerCase()],
+      [`${userPrefix}_reserved`, secondAccount.address.toLowerCase()],
     );
     assert.equal(await consumeRevoltWalletLinkChallenge(client, challenge, signature, 1_800_000_100), false);
     await client.query('commit');
