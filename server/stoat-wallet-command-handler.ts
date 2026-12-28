@@ -42,7 +42,8 @@ export function createStoatWalletCommandHandler(config: StoatCommandHandlerConfi
     if (event.type !== 'Message' || typeof event.content !== 'string') return;
     const command = parseStoatWalletCommand(event.content);
     if (!command) return;
-    if (!await consumeStoatCommandRateLimit(config.pool, principal.userId, command.kind)) return;
+    const rateLimitKind = command.kind === 'holder-status' ? 'holder' : command.kind;
+    if (!await consumeStoatCommandRateLimit(config.pool, principal.userId, rateLimitKind)) return;
 
     if (command.kind === 'help') {
       await config.onReply(principal, STOAT_WALLET_COMMAND_HELP);
