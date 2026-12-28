@@ -19,7 +19,8 @@
     "test:revolt": "node --import tsx --test server/revolt-wallet-link.test.ts",
     "test:revolt:db": "node --import tsx --test server/revolt-wallet-link-db.test.ts",
     "test:stoat-holder": "node --import tsx --test server/stoat-holder-verification.test.ts",
-    "test:stoat-auth": "node --import tsx --test server/stoat-authenticated-identity.test.ts"
+    "test:stoat-auth": "node --import tsx --test server/stoat-authenticated-identity.test.ts",
+    "test:stoat-gateway": "node --import tsx --test server/stoat-gateway-identity.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
