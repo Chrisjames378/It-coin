@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import {
   createRevoltWalletLinkChallenge,
-  consumeRevoltWalletLinkChallenge,
+  consumeRevoltWalletLinkChallenge,\n  linkRevoltWalletForAuthenticatedStoatUser,\n  pruneRevoltWalletLinkChallenges,
 } from './revolt-wallet-link.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -106,8 +106,15 @@ test('PostgreSQL rejects a second Stoat identity for an already-linked wallet', 
       'insert into stoat_wallet_links (stoat_user_id, wallet_address, chain_id) values ($1, $2, 84532)',
       [`${userPrefix}_reserved`, secondAccount.address.toLowerCase()],
     );
-    assert.equal(await consumeRevoltWalletLinkChallenge(client, challenge, signature, 1_800_000_100), false);
     await client.query('commit');
+    assert.equal(await linkRevoltWalletForAuthenticatedStoatUser(
+      pool!, challenge.revoltUserId, challenge, signature, 1_800_000_100,
+    ), false);
+    const pending = await pool!.query(
+      'select consumed_at from stoat_wallet_link_challenges where nonce_hash = $1',
+      [hash],
+    );
+    assert.equal(pending.rows[0].consumed_at, null);
   } catch (error) {
     await client.query('rollback');
     throw error;
@@ -127,6 +134,29 @@ test('challenge creation rejects an excessive lifetime', { skip: !enabled }, asy
       /between 60 and 600 seconds/,
     );
     await client.query('rollback');
+  } finally {
+    client.release();
+  }
+});
+
+
+test('transaction wrapper rejects an untrusted Stoat identity and cleanup is bounded', { skip: !enabled }, async () => {
+  const client = await pool!.connect();
+  let hash = '';
+  try {
+    await client.query('begin');
+    const challenge = await createRevoltWalletLinkChallenge(client, {
+      domain, revoltUserId: `${userPrefix}_auth`, walletAddress: account.address,
+    }, 1_800_000_000, 300);
+    hash = (await import('node:crypto')).createHash('sha256').update(challenge.nonce).digest('hex');
+    nonceHashes.push(hash);
+    await client.query('commit');
+    assert.equal(await linkRevoltWalletForAuthenticatedStoatUser(
+      pool!, `${userPrefix}_impostor`, challenge, '0x', 1_800_000_100,
+    ), false);
+    await assert.rejects(pruneRevoltWalletLinkChallenges(client, 1001), /between 1 and 1000/);
+    const removed = await pruneRevoltWalletLinkChallenges(client, 10, 1_800_100_000);
+    assert.ok(removed >= 0);
   } finally {
     client.release();
   }
