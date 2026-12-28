@@ -35,7 +35,15 @@ export function startChainIndexer() {
   const tick = async () => {
     if (stopped || running) return;
     running = true;
-    const db = await pool.connect();
+    let db;
+    try {
+      db = await pool.connect();
+    } catch (error) {
+      running = false;
+      lastError = error instanceof Error ? error.message : 'Database connection unavailable.';
+      console.error('IT Coin chain indexer could not connect to PostgreSQL', lastError);
+      return;
+    }
     const lockName = `itcoin-chain-indexer:${config.chainId}:${config.tokenAddress.toLowerCase()}`;
     let locked = false;
     try {
@@ -48,10 +56,12 @@ export function startChainIndexer() {
       const startBlock = BigInt(Math.max(0, Number(process.env.IT_INDEXER_START_BLOCK || 0)));
       const initialBlock = safeTip > 2000n ? safeTip - 2000n : 0n;
 
+      const firstBlock = startBlock > 0n ? startBlock : initialBlock;
+      const initialCursor = firstBlock > 0n ? firstBlock - 1n : 0n;
       await db.query(
         `insert into chain_indexer_state (chain_id, token_address, last_scanned_block)
          values ($1, $2, $3) on conflict (chain_id, token_address) do nothing`,
-        [config.chainId, config.tokenAddress.toLowerCase(), (startBlock > 0n ? startBlock : initialBlock).toString()],
+        [config.chainId, config.tokenAddress.toLowerCase(), initialCursor.toString()],
       );
 
       let state = await db.query(
