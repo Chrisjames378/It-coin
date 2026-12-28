@@ -75,3 +75,12 @@ The service requires PostgreSQL, Redis, Base Sepolia RPC access, and the require
 ## Release gates
 
 Before any public launch: deploy and verify the ERC-20 on Base Sepolia with explicit owner approval; test transfers and event reconciliation; add automated indexer/reorg/outage tests; review the permit relayer and settlement contract independently; complete wallet and Revolt authorization tests; and obtain legal, tax, and compliance review for intended jurisdictions. Mainnet, real funds, token sales, Treasury payouts, and contract deployment require separate explicit approval.
+
+
+## Revolt bot notifications (prepared integration)
+
+The service can verify a configured bot using `GET /api/revolt/status` and send an authenticated, idempotent alert using `POST /api/revolt/notify`. Both routes require `Authorization: Bearer $REVOLT_NOTIFY_ADMIN_TOKEN`. Notification requests use a unique UUID `eventId`, an allowed `eventType` (`chain.transfer`, `treasury.alert`, or `service.alert`), and a short `message`. Event IDs are recorded in PostgreSQL to prevent duplicate delivery attempts; message bodies and bot tokens are not stored.
+
+Configure `REVOLT_BOT_TOKEN`, `REVOLT_ALERT_CHANNEL_ID`, `REVOLT_API_BASE`, and a separate `REVOLT_NOTIFY_ADMIN_TOKEN` only in server-side secret storage. The integration uses the Revolt bot-token header and the channel message endpoint. See the [Revolt API client documentation](https://www.npmjs.com/package/revolt-api) and [API authentication reference](https://deepwiki.com/revoltchat/api/2-getting-started) for the bot-token header and channel messaging model.
+
+The owner must manually create the Revolt server, register the bot, invite it with only the required message permissions, and supply the channel ID. No Revolt account, server, bot, or token has been created by this code. Inbound bot commands, wallet-to-Revolt signed identity verification, holder-role reconciliation, and automated event subscriptions are still outstanding.
