@@ -167,3 +167,14 @@ create table if not exists stoat_wallet_links (
   chain_id integer not null check (chain_id = 84532),
   linked_at timestamptz not null default now()
 );
+
+
+-- Durable per-user command throttling shared by all Stoat gateway worker instances.
+create table if not exists stoat_command_rate_limits (
+  stoat_user_id text not null,
+  command_kind text not null check (command_kind in ('help', 'holder', 'link')),
+  window_started_at timestamptz not null,
+  request_count integer not null check (request_count >= 1),
+  updated_at timestamptz not null default now(),
+  primary key (stoat_user_id, command_kind)
+);
