@@ -25,12 +25,18 @@ export async function getStoatHolderSnapshot(
   if (chainClient.chain?.id !== 84532) throw new Error('Holder verification is restricted to Base Sepolia (84532).');
   // Caller must supply the server-configured IT_TOKEN_ADDRESS, never request input.
   const token = getAddress(configuredTokenAddress);
+  if (token === '0x0000000000000000000000000000000000000000') {
+    throw new Error('Configured IT token address must not be the zero address.');
+  }
   const result = await database.query<{ wallet_address: string }>(
     'select wallet_address from stoat_wallet_links where stoat_user_id = $1 and chain_id = 84532',
     [stoatUserId],
   );
   if (result.rowCount !== 1 || !result.rows[0]) return { linked: false };
   const walletAddress = getAddress(result.rows[0].wallet_address);
+  if (walletAddress === '0x0000000000000000000000000000000000000000') {
+    throw new Error('Linked wallet address must not be the zero address.');
+  }
   const balance = await chainClient.readContract({
     address: token,
     abi: balanceOfAbi,
