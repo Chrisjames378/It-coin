@@ -13,6 +13,7 @@ type TreasuryStatus = {
 type Transfer = {
   transactionHash?: string;
   blockNumber?: string;
+  logIndex?: number;
   amount?: string;
   direction?: 'sent' | 'received';
   explorerUrl?: string;
@@ -105,7 +106,7 @@ export const TreasuryStatusCard: React.FC = () => {
             ) : transfers.length ? (
               <div className="space-y-2">
                 {transfers.slice(0, 5).map((transfer) => (
-                  <div key={`${transfer.transactionHash}-${transfer.blockNumber}`} className="flex items-center justify-between gap-3 rounded-lg bg-[#090d11] px-3 py-2">
+                  <div key={`${transfer.transactionHash}-${transfer.logIndex}`} className="flex items-center justify-between gap-3 rounded-lg bg-[#090d11] px-3 py-2">
                     <div className="min-w-0">
                       <p className="text-xs text-white">{transfer.direction === 'received' ? 'Received' : 'Sent'} · {Number(transfer.amount || 0).toLocaleString()} IT</p>
                       <p className="text-[10px] text-slate-500">Block {transfer.blockNumber || '—'} · {transfer.transactionHash?.slice(0, 10)}…</p>
