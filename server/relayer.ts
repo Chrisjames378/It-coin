@@ -341,7 +341,7 @@ async function processDueAutomations() {
   }
 }
 
-app.get('/api/auth/nonce', async (req, res) => {
+app.get('/api/auth/nonce', redisRateLimit, async (req, res) => {
   const parsed = walletAddressSchema.safeParse(req.query.address);
   if (!parsed.success) return res.status(400).json({ error: 'A valid wallet address is required.' });
   const address = getAddress(parsed.data);
@@ -351,14 +351,22 @@ app.get('/api/auth/nonce', async (req, res) => {
   return res.json({ address, nonce, message, expiresInSeconds: 600 });
 });
 
-app.post('/api/auth/verify', async (req, res) => {
+app.post('/api/auth/verify', redisRateLimit, async (req, res) => {
   const parsed = authVerifySchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid wallet authentication payload.' });
   const address = getAddress(parsed.data.address);
-  const nonceResult = await pool.query('update auth_nonces set consumed_at = now() where nonce = $1 and address = $2 and consumed_at is null and expires_at > now() returning message', [parsed.data.nonce, address.toLowerCase()]);
+  const nonceResult = await pool.query(
+    'select message from auth_nonces where nonce = $1 and address = $2 and consumed_at is null and expires_at > now()',
+    [parsed.data.nonce, address.toLowerCase()],
+  );
   if (!nonceResult.rowCount) return res.status(401).json({ error: 'Nonce is invalid, expired, or already used.' });
   const valid = await verifyMessage({ address, message: nonceResult.rows[0].message, signature: parsed.data.signature as Hex });
   if (!valid) return res.status(401).json({ error: 'Wallet signature could not be verified.' });
+  const consumed = await pool.query(
+    'update auth_nonces set consumed_at = now() where nonce = $1 and address = $2 and consumed_at is null and expires_at > now() returning nonce',
+    [parsed.data.nonce, address.toLowerCase()],
+  );
+  if (!consumed.rowCount) return res.status(401).json({ error: 'Nonce is invalid, expired, or already used.' });
   const expiresAt = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
   const sessionId = randomUUID();
   const token = sessionToken(address, expiresAt, sessionId);
