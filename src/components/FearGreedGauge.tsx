@@ -1,80 +1,94 @@
 import React, { useEffect, useRef } from 'react';
 import * as d3 from 'd3';
-import { Coin } from '../types';
-import { Flame, ShieldAlert, TrendingUp, Activity, Compass } from 'lucide-react';
+import { Coin, CrowdVotePool } from '../types';
+import { Flame } from 'lucide-react';
 
 interface FearGreedGaugeProps {
   coins: Coin[];
   totalVolume?: number;
+  crowdVotes?: CrowdVotePool;
   onOpenFearVoteModal: () => void;
 }
 
-export const FearGreedGauge: React.FC<FearGreedGaugeProps> = ({ coins, onOpenFearVoteModal }) => {
+export const FearGreedGauge: React.FC<FearGreedGaugeProps> = ({
+  coins,
+  totalVolume: propTotalVolume,
+  crowdVotes,
+  onOpenFearVoteModal,
+}) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const needleRef = useRef<d3.Selection<SVGPolygonElement, unknown, null, undefined> | null>(null);
 
-  // 1. Calculate Market Sentiment Index (0-100) based on volatility & volume
-  const totalVolume = coins.reduce((sum, c) => sum + c.volume, 0);
-  const avgChange24h = coins.length > 0 
-    ? coins.reduce((sum, c) => sum + c.change24h, 0) / coins.length 
-    : 0;
+  // 1. Compute real-time Market Sentiment (0-100) from overall trading volume & price volatility
+  const totalVolume = propTotalVolume ?? coins.reduce((sum, c) => sum + c.volume, 0);
+  const avgChange24h =
+    coins.length > 0 ? coins.reduce((sum, c) => sum + c.change24h, 0) / coins.length : 0;
 
-  const avgVolatility = coins.length > 0
-    ? coins.reduce((sum, c) => sum + Math.abs(c.change24h), 0) / coins.length
-    : 0;
+  // Combine 24h % swings and intra-history dispersion across all listed tokens
+  const avgVolatility =
+    coins.length > 0
+      ? coins.reduce((sum, c) => {
+          const absChange = Math.abs(c.change24h);
+          const hist = c.history;
+          if (hist.length < 2) return sum + absChange;
+          const min = Math.min(...hist);
+          const max = Math.max(...hist);
+          const spreadPct = min > 0 ? ((max - min) / min) * 100 : 0;
+          return sum + absChange * 0.6 + spreadPct * 0.4;
+        }, 0) / coins.length
+      : 0;
 
-  // Formula: Base 50 + directional price change (± 30) + volume momentum shift
-  let sentimentScore = Math.round(50 + (avgChange24h * 2.8) + (avgVolatility * 0.8));
+  // Volume momentum normalized relative to baseline per listed coin
+  const baselineVolume = Math.max(100000, coins.length * 65000);
+  const volumeRatio = totalVolume / baselineVolume;
+  const volumeScore = Math.max(-18, Math.min(24, (volumeRatio - 1) * 28));
+
+  // Volatility drag pulls score down when swings get chaotic, unless directional trend is strongly bullish
+  const volatilityDrag = Math.min(22, avgVolatility * 1.45);
+  const directionalPush = Math.max(-32, Math.min(32, avgChange24h * 3.1));
+
+  let sentimentScore = Math.round(50 + directionalPush + volumeScore - volatilityDrag * 0.45);
   sentimentScore = Math.min(100, Math.max(0, sentimentScore));
 
-  // Determine sentiment classification label & color
+  // Sentiment classification
   let sentimentLabel = 'Neutral';
-  let sentimentColor = '#f59e0b'; // Amber
   let textClass = 'text-amber-400';
 
   if (sentimentScore <= 20) {
     sentimentLabel = 'Extreme Fear';
-    sentimentColor = '#dc2626'; // Deep Red
     textClass = 'text-red-500';
   } else if (sentimentScore <= 40) {
     sentimentLabel = 'Fear';
-    sentimentColor = '#f97316'; // Orange
     textClass = 'text-orange-400';
   } else if (sentimentScore <= 60) {
     sentimentLabel = 'Neutral';
-    sentimentColor = '#f59e0b'; // Amber
     textClass = 'text-amber-400';
   } else if (sentimentScore <= 80) {
     sentimentLabel = 'Greed';
-    sentimentColor = '#34d399'; // Emerald
     textClass = 'text-emerald-400';
   } else {
     sentimentLabel = 'Extreme Greed';
-    sentimentColor = '#10b981'; // Vibrant Green
-    textClass = 'text-emerald-400';
+    textClass = 'text-emerald-300';
   }
 
-  // 2. Render D3 Gauge Visualization
+  // 2. Initialize static D3 radial arc scaffold once
   useEffect(() => {
     if (!svgRef.current) return;
 
     const svg = d3.select(svgRef.current);
-    svg.selectAll('*').remove(); // Clear previous renders
+    svg.selectAll('*').remove();
 
     const width = 320;
     const height = 180;
-    const radius = Math.min(width, height * 2) / 2 - 10;
+    const radius = Math.min(width, height * 2) / 2 - 14;
     const innerRadius = radius - 26;
+    const minAngle = -Math.PI / 2;
 
     const g = svg
       .attr('viewBox', `0 0 ${width} ${height}`)
       .append('g')
-      .attr('transform', `translate(${width / 2}, ${height - 15})`);
+      .attr('transform', `translate(${width / 2}, ${height - 16})`);
 
-    // Angles: -90deg to +90deg (semi-circle)
-    const minAngle = -Math.PI / 2;
-    const maxAngle = Math.PI / 2;
-
-    // Define 5 gauge slices
     const categories = [
       { label: 'Extreme Fear', color: '#dc2626', start: 0, end: 20 },
       { label: 'Fear', color: '#f97316', start: 20, end: 40 },
@@ -83,33 +97,34 @@ export const FearGreedGauge: React.FC<FearGreedGaugeProps> = ({ coins, onOpenFea
       { label: 'Extreme Greed', color: '#10b981', start: 80, end: 100 },
     ];
 
-    const arcGenerator = d3.arc()
+    const arcGenerator = d3
+      .arc<d3.DefaultArcObject>()
       .innerRadius(innerRadius)
       .outerRadius(radius)
-      .cornerRadius(4);
+      .cornerRadius(4)
+      .padAngle(0.025);
 
-    // Draw background tracks & slices
     categories.forEach((cat) => {
       const startAngle = minAngle + (cat.start / 100) * Math.PI;
       const endAngle = minAngle + (cat.end / 100) * Math.PI;
-
       g.append('path')
-        .attr('d', arcGenerator({
-          startAngle,
-          endAngle,
-          innerRadius,
-          outerRadius: radius,
-        }) as string)
+        .attr(
+          'd',
+          arcGenerator({
+            startAngle,
+            endAngle,
+            innerRadius,
+            outerRadius: radius,
+          }) ?? ''
+        )
         .attr('fill', cat.color)
-        .attr('opacity', 0.85)
-        .attr('class', 'transition-all duration-300 hover:opacity-100');
+        .attr('opacity', 0.88);
     });
 
-    // Draw scale ticks & numeric labels around the arc
-    const tickValues = [0, 25, 50, 75, 100];
-    tickValues.forEach((tick) => {
+    // Numeric scale ticks
+    [0, 25, 50, 75, 100].forEach((tick) => {
       const angle = minAngle + (tick / 100) * Math.PI;
-      const tickRadius = radius + 6;
+      const tickRadius = radius + 11;
       const x = Math.cos(angle - Math.PI / 2) * tickRadius;
       const y = Math.sin(angle - Math.PI / 2) * tickRadius;
 
@@ -124,105 +139,109 @@ export const FearGreedGauge: React.FC<FearGreedGaugeProps> = ({ coins, onOpenFea
         .text(tick);
     });
 
-    // Compute target needle angle based on score
-    const targetAngle = minAngle + (sentimentScore / 100) * Math.PI;
-
-    // Draw needle shadow
     const needleGroup = g.append('g').attr('class', 'needle-group');
 
-    // Pivot center circle
-    needleGroup.append('circle')
+    const needlePoly = needleGroup
+      .append('polygon')
+      .attr('points', `-3.5,0 3.5,0 0,${-innerRadius + 8}`)
+      .attr('fill', '#ffffff')
+      .attr('transform', 'rotate(0)');
+
+    needleGroup
+      .append('circle')
       .attr('cx', 0)
       .attr('cy', 0)
       .attr('r', 8)
-      .attr('fill', '#ffffff')
-      .attr('stroke', '#1e293b')
-      .attr('stroke-width', 2);
+      .attr('fill', '#f8fafc')
+      .attr('stroke', '#0f172a')
+      .attr('stroke-width', 2.5);
 
-    // Initial needle position (pointing straight left)
-    const needlePath = needleGroup.append('polygon')
-      .attr('points', `-3,0 3,0 0,${-innerRadius + 6}`)
-      .attr('fill', '#ffffff')
-      .attr('transform', `rotate(${(minAngle * 180) / Math.PI + 90})`);
+    needleRef.current = needlePoly;
+  }, []);
 
-    // D3 transition for smooth needle sweep
-    const targetDegree = (targetAngle * 180) / Math.PI + 90;
-    needlePath.transition()
-      .duration(1200)
+  // 3. Smoothly sweep needle via D3 whenever volume or volatility updates
+  useEffect(() => {
+    if (!needleRef.current) return;
+    const targetDegree = -90 + (sentimentScore / 100) * 180;
+    needleRef.current
+      .transition()
+      .duration(750)
       .ease(d3.easeCubicOut)
       .attr('transform', `rotate(${targetDegree})`);
-
   }, [sentimentScore]);
 
   return (
-    <div className="bg-[#151b22] rounded-2xl p-5 border border-[#30363d] space-y-4 shadow-xl">
-      
-      {/* Title & Staking Trigger */}
-      <div className="flex items-center justify-between border-b border-[#30363d] pb-3">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-red-600/20 border border-red-600/40 flex items-center justify-center text-red-500 font-bold">
-            <Activity className="w-4 h-4 animate-pulse" />
-          </div>
-          <div>
-            <h3 className="font-bold text-white text-sm">Real-Time D3 Fear & Greed Index</h3>
-            <p className="text-[11px] text-slate-400">Fluctuates via live token volume & volatility</p>
-          </div>
+    <div className="bg-[#11151c] rounded-xl p-5 border border-[#242c38] space-y-4 h-full flex flex-col justify-between">
+      <div className="flex items-center justify-between gap-2 border-b border-[#242c38] pb-3">
+        <div className="min-w-0">
+          <h3 className="font-semibold text-white text-sm truncate">Sentiment Index</h3>
+          <p className="text-[11px] text-slate-500 truncate">Volume & volatility · {coins.length} pairs</p>
         </div>
 
         <button
+          type="button"
           onClick={onOpenFearVoteModal}
-          className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold shadow transition flex items-center gap-1.5"
+          className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
-          <Flame className="w-3.5 h-3.5" /> Stake Fear Vote
+          <Flame className="w-3.5 h-3.5" /> Vote
         </button>
       </div>
 
-      {/* Main D3 Gauge & Center Analytics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-        
-        {/* SVG Container */}
-        <div className="flex flex-col items-center justify-center relative pt-2">
-          <svg ref={svgRef} className="w-full max-w-[280px] h-auto overflow-visible"></svg>
-          
-          <div className="text-center -mt-4">
-            <div className="text-3xl font-mono font-bold text-white tracking-tight">
-              {sentimentScore} <span className="text-xs font-normal text-slate-400">/ 100</span>
-            </div>
-            <div className={`text-xs font-bold uppercase tracking-wider mt-0.5 ${textClass}`}>
-              {sentimentLabel}
-            </div>
+      {/* Gauge Visual */}
+      <div className="flex flex-col items-center justify-center pt-1">
+        <svg ref={svgRef} className="w-full max-w-[260px] h-auto overflow-visible" />
+        <div className="text-center -mt-3">
+          <div className="text-3xl font-mono tabular-nums font-semibold text-white tracking-tight">
+            {sentimentScore} <span className="text-xs font-normal text-slate-500">/ 100</span>
+          </div>
+          <div className={`text-xs font-medium mt-0.5 ${textClass}`}>
+            {sentimentLabel}
           </div>
         </div>
-
-        {/* Analytics Breakdown */}
-        <div className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d] space-y-2.5 text-xs font-mono">
-          <div className="flex justify-between text-slate-400">
-            <span>Market Volatility:</span>
-            <span className="text-white font-bold">{avgVolatility.toFixed(2)}%</span>
-          </div>
-
-          <div className="flex justify-between text-slate-400">
-            <span>24h Ecosystem Volume:</span>
-            <span className="text-emerald-400 font-bold">${totalVolume.toLocaleString()}</span>
-          </div>
-
-          <div className="flex justify-between text-slate-400">
-            <span>24h Price Direction:</span>
-            <span className={avgChange24h >= 0 ? 'text-emerald-400 font-bold' : 'text-red-500 font-bold'}>
-              {avgChange24h >= 0 ? '+' : ''}{avgChange24h.toFixed(2)}%
-            </span>
-          </div>
-
-          <div className="pt-2 border-t border-[#30363d] flex items-center justify-between text-[11px] text-slate-400 font-sans">
-            <span className="flex items-center gap-1 text-slate-300">
-              <Compass className="w-3.5 h-3.5 text-amber-400" /> D3 Radial Arc Gauge
-            </span>
-            <span className="text-emerald-400 font-mono font-semibold">Live Updating</span>
-          </div>
-        </div>
-
       </div>
 
+      {/* Driver Metrics */}
+      <div className="bg-[#090b0f] p-3.5 rounded-lg border border-[#242c38]/80 space-y-1.5 text-xs font-mono tabular-nums">
+        <div className="flex justify-between text-slate-400">
+          <span className="font-sans">Avg Volatility</span>
+          <span className="text-slate-100">{avgVolatility.toFixed(2)}%</span>
+        </div>
+        <div className="flex justify-between text-slate-400">
+          <span className="font-sans">24h Total Volume</span>
+          <span className="text-emerald-400">${Math.round(totalVolume).toLocaleString()}</span>
+        </div>
+        <div className="flex justify-between text-slate-400">
+          <span className="font-sans">Avg Price Trend</span>
+          <span className={avgChange24h >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+            {avgChange24h >= 0 ? '+' : ''}{avgChange24h.toFixed(2)}%
+          </span>
+        </div>
+        <div className="flex justify-between text-slate-400">
+          <span className="font-sans">Volume Momentum</span>
+          <span className={volumeScore >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+            {volumeScore >= 0 ? '+' : ''}{volumeScore.toFixed(1)} pts
+          </span>
+        </div>
+
+        {crowdVotes && crowdVotes.pumpIT + crowdVotes.crashIT > 0 && (() => {
+          const total = crowdVotes.pumpIT + crowdVotes.crashIT;
+          const pumpPct = Math.round((crowdVotes.pumpIT / total) * 100);
+          return (
+            <div className="pt-2.5 mt-1 border-t border-[#242c38] space-y-1.5 font-sans">
+              <div className="flex justify-between text-[11px] text-slate-400">
+                <span>Live Crowd Pool · {crowdVotes.voters} votes</span>
+                <span className="font-mono tabular-nums text-emerald-400">{pumpPct}% Pump</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-red-600/60 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 transition-all duration-500"
+                  style={{ width: `${pumpPct}%` }}
+                />
+              </div>
+            </div>
+          );
+        })()}
+      </div>
     </div>
   );
 };

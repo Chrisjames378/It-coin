@@ -63,7 +63,7 @@ export const QuestTab: React.FC<QuestTabProps> = ({ onRewardClaim }) => {
         </p>
       </div>
 
-      <div className="bg-[#151b22] rounded-2xl p-6 md:p-8 border border-[#30363d] max-w-2xl mx-auto text-center space-y-6 shadow-2xl">
+      <div className="bg-[#11151c] rounded-2xl p-6 md:p-8 border border-[#30363d] max-w-2xl mx-auto text-center space-y-6 shadow-2xl">
         
         <div className="w-full h-64 bg-[#0b0e14] rounded-2xl border border-[#30363d] flex flex-col items-center justify-center relative overflow-hidden p-6 space-y-3">
           

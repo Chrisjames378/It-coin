@@ -85,7 +85,7 @@ export const LendingTab: React.FC<LendingTabProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
         {/* Deposit Collateral Card */}
-        <div className="bg-[#151b22] rounded-2xl p-6 border border-[#30363d] space-y-5">
+        <div className="bg-[#11151c] rounded-2xl p-6 border border-[#30363d] space-y-5">
           <div className="border-b border-[#30363d] pb-3 flex items-center justify-between">
             <h3 className="font-bold text-white text-base flex items-center gap-2">
               <ArrowUpRight className="w-5 h-5 text-emerald-400" /> Collateral Vault ($IT)
@@ -147,7 +147,7 @@ export const LendingTab: React.FC<LendingTabProps> = ({
         </div>
 
         {/* Borrow USD Card */}
-        <div className="bg-[#151b22] rounded-2xl p-6 border border-[#30363d] space-y-5">
+        <div className="bg-[#11151c] rounded-2xl p-6 border border-[#30363d] space-y-5">
           <div className="border-b border-[#30363d] pb-3 flex items-center justify-between">
             <h3 className="font-bold text-white text-base flex items-center gap-2">
               <ArrowDownLeft className="w-5 h-5 text-amber-400" /> Borrow USD Liquidity

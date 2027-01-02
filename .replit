@@ -1,0 +1,18 @@
+modules = ["nodejs-22"]
+run = "npm run dev"
+hidden = [".config", ".git", "node_modules", "dist"]
+
+[nix]
+channel = "stable-24_11"
+
+[env]
+PORT = "3000"
+
+[deployment]
+deploymentTarget = "cloudrun"
+build = ["npm", "run", "build"]
+run = ["sh", "-c", "NODE_ENV=production npx tsx server.ts"]
+
+[[ports]]
+localPort = 3000
+externalPort = 80

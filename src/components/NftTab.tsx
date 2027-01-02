@@ -45,7 +45,7 @@ export const NftTab: React.FC<NftTabProps> = ({ nfts, userITBalance, onMintNFT }
         {nfts.map((nft) => (
           <div
             key={nft.id}
-            className="bg-[#151b22] rounded-2xl p-5 border border-[#30363d] flex flex-col justify-between space-y-4 hover:border-red-600/60 transition shadow-xl group"
+            className="bg-[#11151c] rounded-2xl p-5 border border-[#30363d] flex flex-col justify-between space-y-4 hover:border-red-600/60 transition shadow-xl group"
           >
             <div className="w-full h-48 rounded-xl bg-[#0b0e14] border border-[#30363d] flex flex-col items-center justify-center text-center p-4 relative overflow-hidden group-hover:scale-102 transition duration-300">
               <div className="text-6xl mb-2 animate-float">

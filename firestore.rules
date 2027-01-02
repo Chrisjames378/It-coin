@@ -1,0 +1,349 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSymbol(sym) {
+      return sym is string && sym.size() >= 2 && sym.size() <= 10 && sym.matches('^[A-Z0-9]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'chris.james378@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'linkedWallet', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80))
+        && (!('linkedWallet' in data) || (data.linkedWallet is string && data.linkedWallet.size() <= 64))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccountState(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'userUSD',
+          'portfolio',
+          'stakingITStaked',
+          'stakingITReward',
+          'stakingUSDStaked',
+          'stakingUSDReward',
+          'lendingDepositedIT',
+          'lendingBorrowedUSD',
+          'ownedNftIds',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'userUSD',
+          'portfolio',
+          'stakingITStaked',
+          'stakingITReward',
+          'stakingUSDStaked',
+          'stakingUSDReward',
+          'lendingDepositedIT',
+          'lendingBorrowedUSD',
+          'ownedNftIds',
+          'activeSubscription',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.userUSD is number && data.userUSD >= 0 && data.userUSD <= 1000000000
+        && data.portfolio is map && data.portfolio.size() <= 100
+        && data.stakingITStaked is number && data.stakingITStaked >= 0
+        && data.stakingITReward is number && data.stakingITReward >= 0
+        && data.stakingUSDStaked is number && data.stakingUSDStaked >= 0
+        && data.stakingUSDReward is number && data.stakingUSDReward >= 0
+        && data.lendingDepositedIT is number && data.lendingDepositedIT >= 0
+        && data.lendingBorrowedUSD is number && data.lendingBorrowedUSD >= 0
+        && data.ownedNftIds is list && data.ownedNftIds.size() <= 20
+        && (data.ownedNftIds.size() == 0 || data.ownedNftIds[0] is number)
+        && (!('activeSubscription' in data) || data.activeSubscription == null || (data.activeSubscription is string && data.activeSubscription.size() <= 64))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLimitOrder(data, userId, orderId) {
+      return data.keys().hasAll([
+          'orderId',
+          'ownerId',
+          'symbol',
+          'mode',
+          'amount',
+          'limitPrice',
+          'reservedValue',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId',
+          'ownerId',
+          'symbol',
+          'mode',
+          'amount',
+          'limitPrice',
+          'reservedValue',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.orderId is string && data.orderId == orderId && isValidId(data.orderId)
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && isValidSymbol(data.symbol)
+        && data.mode in ['buy', 'sell']
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000
+        && data.limitPrice is number && data.limitPrice > 0 && data.limitPrice <= 100000000
+        && data.reservedValue is number && data.reservedValue >= 0
+        && data.status in ['open', 'filled', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoinListing(data, symbol) {
+      return data.keys().hasAll([
+          'symbol',
+          'name',
+          'initialPrice',
+          'supply',
+          'lore',
+          'creatorId',
+          'isUserDeployed',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'symbol',
+          'name',
+          'initialPrice',
+          'supply',
+          'lore',
+          'creatorId',
+          'isUserDeployed',
+          'createdAt'
+        ])
+        && data.symbol is string && data.symbol == symbol && isValidSymbol(data.symbol)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 64
+        && data.initialPrice is number && data.initialPrice > 0 && data.initialPrice <= 1000000
+        && data.supply is number && data.supply >= 1000 && data.supply <= 1000000000000
+        && data.lore is string && data.lore.size() <= 280
+        && data.creatorId is string && isValidId(data.creatorId)
+        && data.isUserDeployed is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTreasury(data) {
+      return data.keys().hasAll([
+          'deploymentFeeUSD',
+          'tradingFeePct',
+          'accumulatedFeesUSD',
+          'accumulatedFeesIT',
+          'totalCoinsCreated',
+          'autoCreationEnabled',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'deploymentFeeUSD',
+          'tradingFeePct',
+          'accumulatedFeesUSD',
+          'accumulatedFeesIT',
+          'totalCoinsCreated',
+          'autoCreationEnabled',
+          'adminWalletAddress',
+          'updatedAt'
+        ])
+        && data.deploymentFeeUSD is number && data.deploymentFeeUSD >= 0 && data.deploymentFeeUSD <= 100000
+        && data.tradingFeePct is number && data.tradingFeePct >= 0 && data.tradingFeePct <= 10
+        && data.accumulatedFeesUSD is number && data.accumulatedFeesUSD >= 0
+        && data.accumulatedFeesIT is number && data.accumulatedFeesIT >= 0
+        && data.totalCoinsCreated is number && data.totalCoinsCreated >= 0
+        && data.autoCreationEnabled is bool
+        && (!('adminWalletAddress' in data) || (data.adminWalletAddress is string && data.adminWalletAddress.size() <= 64))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll(['uid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'walletAddress', 'createdAt'])
+        && data.uid is string && data.uid == adminUid && isValidId(data.uid)
+        && (!('walletAddress' in data) || (data.walletAddress is string && data.walletAddress.size() <= 64))
+        && data.createdAt is timestamp;
+    }
+
+    // Users Collection (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'linkedWallet', 'updatedAt']);
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // User Account State Subcollection
+      match /state/{stateId} {
+        allow get: if isValidId(userId) && isValidId(stateId) && stateId == 'account' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId) && stateId == 'account'
+          && isOwner(userId)
+          && isValidAccountState(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && stateId == 'account'
+          && isValidAccountState(incoming(), userId)
+          && (isOwner(userId) || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'userUSD',
+            'portfolio',
+            'stakingITStaked',
+            'stakingITReward',
+            'stakingUSDStaked',
+            'stakingUSDReward',
+            'lendingDepositedIT',
+            'lendingBorrowedUSD',
+            'ownedNftIds',
+            'activeSubscription',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && stateId == 'account' && isAdmin();
+      }
+
+      // User Limit Orders Subcollection
+      match /limitOrders/{orderId} {
+        allow get: if isValidId(userId) && isValidId(orderId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin()) && resource.data.ownerId == userId;
+        allow create: if isValidId(userId) && isValidId(orderId)
+          && isOwner(userId)
+          && isValidLimitOrder(incoming(), userId, orderId)
+          && incoming().status == 'open'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(orderId)
+          && isValidLimitOrder(incoming(), userId, orderId)
+          && (
+            isAdmin() ||
+            (
+              isOwner(userId)
+              && existing().status == 'open'
+              && incoming().status in ['filled', 'cancelled']
+              && incoming().orderId == existing().orderId
+              && incoming().ownerId == existing().ownerId
+              && incoming().symbol == existing().symbol
+              && incoming().mode == existing().mode
+              && incoming().amount == existing().amount
+              && incoming().limitPrice == existing().limitPrice
+              && incoming().createdAt == existing().createdAt
+              && incoming().updatedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(orderId) && isAdmin();
+      }
+    }
+
+    // Shared Token Listings
+    match /coins/{symbol} {
+      allow get: if isValidSymbol(symbol);
+      allow list: if true;
+      allow create: if isValidSymbol(symbol)
+        && isVerifiedUser()
+        && isValidCoinListing(incoming(), symbol)
+        && incoming().creatorId == request.auth.uid
+        && incoming().isUserDeployed == true
+        && incoming().createdAt == request.time;
+      allow update: if isValidSymbol(symbol)
+        && isAdmin()
+        && isValidCoinListing(incoming(), symbol)
+        && incoming().symbol == existing().symbol
+        && incoming().creatorId == existing().creatorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'lore', 'initialPrice', 'supply', 'isUserDeployed']);
+      allow delete: if isValidSymbol(symbol) && isAdmin();
+    }
+
+    // Private Protocol Treasury (Admin Only)
+    match /treasury/{docId} {
+      allow get: if isValidId(docId) && docId == 'protocol' && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(docId) && docId == 'protocol'
+        && isAdmin()
+        && isValidTreasury(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && docId == 'protocol'
+        && isAdmin()
+        && isValidTreasury(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'deploymentFeeUSD',
+          'tradingFeePct',
+          'accumulatedFeesUSD',
+          'accumulatedFeesIT',
+          'totalCoinsCreated',
+          'autoCreationEnabled',
+          'adminWalletAddress',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Admin Allowlist (Read self, write admin only)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid)
+        && isAdmin()
+        && isValidAdminRecord(incoming(), adminUid)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid)
+        && isAdmin()
+        && isValidAdminRecord(incoming(), adminUid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['walletAddress']);
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+  }
+}

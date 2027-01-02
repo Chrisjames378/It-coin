@@ -1,148 +1,150 @@
 import React, { useState } from 'react';
-import { GitCompare, ShieldCheck, CheckCircle2, ArrowRight } from 'lucide-react';
+import { ShieldCheck, ArrowRight } from 'lucide-react';
 
 interface BridgeTabProps {
   userITBalance: number;
-  onExecuteBridge: (from: string, to: string, amount: number) => void;
+  hasZeroBridgeFee: boolean;
+  onExecuteBridge: (from: string, to: string, amount: number, feeIT: number) => void;
 }
 
-export const BridgeTab: React.FC<BridgeTabProps> = ({ userITBalance, onExecuteBridge }) => {
-  const [fromChain, setFromChain] = useState<string>('Ethereum Mainnet');
-  const [toChain, setToChain] = useState<string>('Arbitrum L2');
+export const BridgeTab: React.FC<BridgeTabProps> = ({
+  userITBalance,
+  hasZeroBridgeFee,
+  onExecuteBridge,
+}) => {
+  const [fromChain, setFromChain] = useState<string>('Base Mainnet');
+  const [toChain, setToChain] = useState<string>('Ethereum Mainnet');
   const [amountInput, setAmountInput] = useState<string>('100');
   const [isBridging, setIsBridging] = useState<boolean>(false);
 
-  const chains = ['Ethereum Mainnet', 'Arbitrum L2', 'Solana Network', 'Polygon PoS'];
+  const chains = ['Base Mainnet', 'Ethereum Mainnet', 'Arbitrum L2', 'Polygon PoS'];
+  const parsedAmt = parseFloat(amountInput) || 0;
+  const relayerFeeIT = hasZeroBridgeFee ? 0 : parsedAmt * 0.001;
 
   const handleBridgeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const val = parseFloat(amountInput) || 0;
-    if (val <= 0 || val > userITBalance) return;
+    if (parsedAmt <= 0 || parsedAmt > userITBalance) return;
 
     setIsBridging(true);
     setTimeout(() => {
-      onExecuteBridge(fromChain, toChain, val);
+      onExecuteBridge(fromChain, toChain, parsedAmt, relayerFeeIT);
       setIsBridging(false);
       setAmountInput('');
-    }, 2500);
+    }, 1500);
   };
 
   return (
     <div className="space-y-6">
-      <div className="bg-gradient-to-r from-[#151b22] via-[#151a22] to-[#151b22] rounded-2xl p-6 md:p-8 border border-blue-900/40 shadow-2xl">
-        <span className="bg-blue-500/20 text-blue-400 text-xs px-2.5 py-1 rounded-full border border-blue-500/30 uppercase tracking-wider font-semibold">
-          Cross-Chain Protocol
-        </span>
-        <h2 className="text-3xl font-bold text-white mt-3 tracking-wide">Multi-Chain Token Bridge</h2>
-        <p className="text-slate-400 text-sm mt-1 max-w-2xl leading-relaxed">
-          Instantly bridge your $IT tokens across simulated multi-chain networks with decentralized validator signature verifications.
+      <div className="bg-[#11151c] border border-[#242c38] rounded-xl p-6">
+        <h1 className="text-xl font-semibold text-white">Cross-Chain Bridge</h1>
+        <p className="text-xs text-slate-400 mt-1">
+          Simulated $IT transfer across networks · {hasZeroBridgeFee ? '0% fee waiver active (Artifact #002 owned)' : '0.1% relayer fee'}
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
-        
-        {/* Bridge Form */}
-        <div className="bg-[#151b22] rounded-2xl p-6 border border-[#30363d] space-y-4">
-          <h3 className="font-semibold text-white text-base border-b border-[#30363d] pb-3">
-            Bridge Parameters
-          </h3>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <form
+          onSubmit={handleBridgeSubmit}
+          className="bg-[#11151c] border border-[#242c38] rounded-xl p-6 space-y-4"
+        >
+          <h2 className="text-sm font-semibold text-white border-b border-[#242c38] pb-3">
+            Transfer Details
+          </h2>
 
-          <form onSubmit={handleBridgeSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs text-slate-400 mb-1 font-medium">From Chain</label>
-              <select
-                value={fromChain}
-                onChange={(e) => setFromChain(e.target.value)}
-                className="w-full bg-[#0b0e14] border border-[#30363d] rounded-xl p-3 text-xs text-white focus:outline-none focus:border-blue-500 font-semibold"
-              >
-                {chains.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex justify-center">
-              <div className="w-8 h-8 rounded-full bg-[#0b0e14] border border-[#30363d] flex items-center justify-center text-slate-400">
-                <ArrowRight className="w-4 h-4 rotate-90" />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs text-slate-400 mb-1 font-medium">To Chain</label>
-              <select
-                value={toChain}
-                onChange={(e) => setToChain(e.target.value)}
-                className="w-full bg-[#0b0e14] border border-[#30363d] rounded-xl p-3 text-xs text-white focus:outline-none focus:border-blue-500 font-semibold"
-              >
-                {chains.filter((c) => c !== fromChain).map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <div className="flex justify-between text-xs text-slate-400 mb-1">
-                <span>Amount of $IT to Bridge</span>
-                <span className="font-mono">Available: {userITBalance.toFixed(2)} IT</span>
-              </div>
-              <input
-                type="number"
-                step="any"
-                value={amountInput}
-                onChange={(e) => setAmountInput(e.target.value)}
-                placeholder="100"
-                className="w-full bg-[#0b0e14] border border-[#30363d] rounded-xl p-3 text-xs font-mono text-white focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isBridging || parseFloat(amountInput) <= 0 || parseFloat(amountInput) > userITBalance}
-              className="w-full py-3 bg-blue-600 hover:bg-blue-500 disabled:bg-[#30363d] text-white font-bold rounded-xl shadow-lg transition text-xs sm:text-sm flex items-center justify-center gap-2"
+          <div>
+            <label className="block text-xs text-slate-400 mb-1.5">Source Network</label>
+            <select
+              value={fromChain}
+              onChange={(e) => {
+                const next = e.target.value;
+                setFromChain(next);
+                if (next === toChain) {
+                  setToChain(chains.find((c) => c !== next) || 'Ethereum Mainnet');
+                }
+              }}
+              className="w-full bg-[#090b0f] border border-[#242c38] rounded-lg px-3 py-2.5 text-xs text-white focus:outline-none focus:border-red-500"
             >
-              {isBridging ? (
-                <span>Verifying Validator Signatures (3/3)...</span>
-              ) : (
-                <span>Execute Cross-Chain Bridge</span>
-              )}
-            </button>
-          </form>
-        </div>
+              {chains.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
 
-        {/* Security & Status */}
-        <div className="bg-[#151b22] rounded-2xl p-6 border border-[#30363d] flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <h3 className="font-semibold text-white text-base border-b border-[#30363d] pb-3">
-              Relayer & Oracle Security
-            </h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Cross-chain message passing verified via decentralized simulated oracle validators.
-            </p>
+          <div className="flex justify-center">
+            <div className="w-8 h-8 rounded-full bg-[#090b0f] border border-[#242c38] flex items-center justify-center text-slate-400">
+              <ArrowRight className="w-4 h-4 rotate-90" />
+            </div>
+          </div>
 
-            <div className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d] text-xs space-y-2.5 font-mono">
+          <div>
+            <label className="block text-xs text-slate-400 mb-1.5">Destination Network</label>
+            <select
+              value={toChain}
+              onChange={(e) => setToChain(e.target.value)}
+              className="w-full bg-[#090b0f] border border-[#242c38] rounded-lg px-3 py-2.5 text-xs text-white focus:outline-none focus:border-red-500"
+            >
+              {chains.filter((c) => c !== fromChain).map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <div className="flex justify-between text-xs text-slate-400 mb-1.5">
+              <label>Amount ($IT)</label>
+              <span className="font-mono tabular-nums">Avail: {userITBalance.toFixed(2)} IT</span>
+            </div>
+            <input
+              type="number"
+              step="any"
+              value={amountInput}
+              onChange={(e) => setAmountInput(e.target.value)}
+              placeholder="100"
+              className="w-full bg-[#090b0f] border border-[#242c38] rounded-lg px-3 py-2.5 text-sm font-mono tabular-nums text-white focus:outline-none focus:border-red-500"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={isBridging || parsedAmt <= 0 || parsedAmt > userITBalance}
+            className="w-full py-2.5 bg-red-600 hover:bg-red-700 disabled:bg-[#242c38] disabled:text-slate-500 text-white text-xs font-semibold rounded-lg transition-colors"
+          >
+            {isBridging ? 'Relaying transfer...' : `Bridge ${parsedAmt > 0 ? parsedAmt.toFixed(2) : '0'} IT`}
+          </button>
+        </form>
+
+        <div className="bg-[#11151c] border border-[#242c38] rounded-xl p-6 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            <h2 className="text-sm font-semibold text-white border-b border-[#242c38] pb-3">
+              Relay Summary
+            </h2>
+            <div className="bg-[#090b0f] border border-[#242c38]/80 rounded-lg p-4 space-y-2 text-xs font-mono tabular-nums">
               <div className="flex justify-between text-slate-400">
-                <span>Relayer Consensus:</span>
-                <span className="text-emerald-400 font-bold flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Online (3/3 Signers)
+                <span className="font-sans">Mode</span>
+                <span className="text-slate-200 font-sans">Sandbox Simulation</span>
+              </div>
+              <div className="flex justify-between text-slate-400">
+                <span className="font-sans">Relayer Fee</span>
+                <span className={hasZeroBridgeFee ? 'text-emerald-400 font-semibold' : 'text-slate-200'}>
+                  {hasZeroBridgeFee ? '0.00 IT (Waived)' : `${relayerFeeIT.toFixed(4)} IT (0.1%)`}
                 </span>
               </div>
               <div className="flex justify-between text-slate-400">
-                <span>Estimated Finality:</span>
-                <span className="text-white font-bold">~15 Seconds</span>
-              </div>
-              <div className="flex justify-between text-slate-400">
-                <span>Bridge Fee:</span>
-                <span className="text-slate-300">0.1% Relayer Gas</span>
+                <span className="font-sans">Estimated Net Received</span>
+                <span className="text-white font-semibold">
+                  {Math.max(0, parsedAmt - relayerFeeIT).toFixed(4)} IT
+                </span>
               </div>
             </div>
           </div>
 
-          <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl p-3.5 text-xs text-blue-300 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
-            <span>Bridge contracts fully audited by Derry Security Labs.</span>
+          <div className="flex items-start gap-2 text-xs text-slate-400 bg-[#090b0f] border border-[#242c38] rounded-lg p-3.5">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <span>
+              Real production bridging should integrate an audited bridge protocol (e.g. Base native bridge or CCIP) after contract verification.
+            </span>
           </div>
         </div>
-
       </div>
     </div>
   );

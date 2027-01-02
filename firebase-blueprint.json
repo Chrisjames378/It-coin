@@ -1,0 +1,284 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated account profile and linked wallet metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "linkedWallet": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "UserAccountState": {
+      "title": "UserAccountState",
+      "description": "Persisted balances, holdings, DeFi positions, NFT ownership, and VIP tier for one authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userUSD": {
+          "type": "number"
+        },
+        "portfolio": {
+          "type": "object"
+        },
+        "stakingITStaked": {
+          "type": "number"
+        },
+        "stakingITReward": {
+          "type": "number"
+        },
+        "stakingUSDStaked": {
+          "type": "number"
+        },
+        "stakingUSDReward": {
+          "type": "number"
+        },
+        "lendingDepositedIT": {
+          "type": "number"
+        },
+        "lendingBorrowedUSD": {
+          "type": "number"
+        },
+        "ownedNftIds": {
+          "type": "array"
+        },
+        "activeSubscription": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "userUSD",
+        "portfolio",
+        "stakingITStaked",
+        "stakingITReward",
+        "stakingUSDStaked",
+        "stakingUSDReward",
+        "lendingDepositedIT",
+        "lendingBorrowedUSD",
+        "ownedNftIds",
+        "updatedAt"
+      ]
+    },
+    "LimitOrder": {
+      "title": "LimitOrder",
+      "description": "User-owned limit buy or sell order stored in a dedicated subcollection.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 10,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["buy", "sell"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "limitPrice": {
+          "type": "number"
+        },
+        "reservedValue": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "filled", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "ownerId",
+        "symbol",
+        "mode",
+        "amount",
+        "limitPrice",
+        "reservedValue",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoinListing": {
+      "title": "CoinListing",
+      "description": "Shared ecosystem token listing deployed through the Forge launchpad.",
+      "type": "object",
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 10,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "initialPrice": {
+          "type": "number"
+        },
+        "supply": {
+          "type": "number"
+        },
+        "lore": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "creatorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isUserDeployed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["symbol", "name", "initialPrice", "supply", "lore", "creatorId", "isUserDeployed", "createdAt"]
+    },
+    "ProtocolTreasury": {
+      "title": "ProtocolTreasury",
+      "description": "Private admin-only fee configuration and accumulated protocol revenue metrics.",
+      "type": "object",
+      "properties": {
+        "deploymentFeeUSD": {
+          "type": "number"
+        },
+        "tradingFeePct": {
+          "type": "number"
+        },
+        "accumulatedFeesUSD": {
+          "type": "number"
+        },
+        "accumulatedFeesIT": {
+          "type": "number"
+        },
+        "totalCoinsCreated": {
+          "type": "number"
+        },
+        "autoCreationEnabled": {
+          "type": "boolean"
+        },
+        "adminWalletAddress": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "deploymentFeeUSD",
+        "tradingFeePct",
+        "accumulatedFeesUSD",
+        "accumulatedFeesIT",
+        "totalCoinsCreated",
+        "autoCreationEnabled",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin allowlist document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "walletAddress": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profile isolated to its owner or verified admin."
+    },
+    "/users/{userId}/state/{stateId}": {
+      "schema": { "$ref": "UserAccountState" },
+      "description": "User-scoped account state document (stateId='account')."
+    },
+    "/users/{userId}/limitOrders/{orderId}": {
+      "schema": { "$ref": "LimitOrder" },
+      "description": "User-scoped limit order subcollection."
+    },
+    "/coins/{symbol}": {
+      "schema": { "$ref": "CoinListing" },
+      "description": "Publicly readable token listings created via the Token Forge."
+    },
+    "/treasury/{docId}": {
+      "schema": { "$ref": "ProtocolTreasury" },
+      "description": "Private protocol treasury and fee settings restricted strictly to verified admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Admin UID allowlist for Firestore RBAC checks."
+    }
+  }
+}

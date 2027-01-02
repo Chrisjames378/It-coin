@@ -1,0 +1,15 @@
+{
+  "contract": "ItCoin",
+  "network": "base",
+  "chainId": 8453,
+  "address": "0x0000000000000000000000000000000000000000",
+  "txHash": null,
+  "deployer": "0x0000000000000000000000000000000000000000",
+  "constructorArgs": {
+    "name": "It Coin",
+    "symbol": "IT",
+    "cap": "1000000000000000000000000",
+    "admin": "0x0000000000000000000000000000000000000000"
+  },
+  "deployedAt": ""
+}

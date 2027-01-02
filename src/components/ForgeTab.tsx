@@ -1,25 +1,26 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { EcosystemTreasury } from '../types';
-import { 
-  Wand2, 
-  Rocket, 
-  Eye, 
-  Code, 
-  CheckCircle2, 
-  Coins, 
-  DollarSign, 
-  TrendingUp, 
-  Bot, 
-  ArrowDownToLine, 
-  Flame,
-  Zap,
-  HelpCircle,
+import { User } from 'firebase/auth';
+import {
+  Rocket,
+  Lock,
   ShieldCheck,
-  CreditCard
+  ArrowDownToLine,
+  LogIn,
+  Wallet,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
+import { shortenAddress } from '../web3/baseMainnet';
 
 interface ForgeTabProps {
   treasury: EcosystemTreasury;
+  authUser: User | null;
+  isVerifiedAdmin: boolean;
+  configuredAdmin: string | null;
+  connectedAddress: string | null;
+  onSignIn: () => void;
+  onOpenWalletModal: () => void;
   onDeployCoin: (
     name: string,
     symbol: string,
@@ -37,6 +38,12 @@ interface ForgeTabProps {
 
 export const ForgeTab: React.FC<ForgeTabProps> = ({
   treasury,
+  authUser,
+  isVerifiedAdmin,
+  configuredAdmin,
+  connectedAddress,
+  onSignIn,
+  onOpenWalletModal,
   onDeployCoin,
   onUpdateTreasurySettings,
   onClaimTreasuryRevenue,
@@ -46,14 +53,18 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
   const [supply, setSupply] = useState<number>(5000000);
   const [price, setPrice] = useState<number>(1.5);
   const [lore, setLore] = useState<string>(
-    'United together by decentralized consensus and resilient community support in the storm drains of Derry.'
+    'Community governance token launched on the IT Coin Protocol ecosystem.'
   );
 
-  // Settings state
   const [feeUSD, setFeeUSD] = useState<number>(treasury.deploymentFeeUSD);
   const [royaltyPct, setRoyaltyPct] = useState<number>(treasury.tradingFeePct);
   const [autoCreation, setAutoCreation] = useState<boolean>(treasury.autoCreationEnabled);
-  const [showRevenueGuide, setShowRevenueGuide] = useState<boolean>(true);
+
+  useEffect(() => {
+    setFeeUSD(treasury.deploymentFeeUSD);
+    setRoyaltyPct(treasury.tradingFeePct);
+    setAutoCreation(treasury.autoCreationEnabled);
+  }, [treasury.deploymentFeeUSD, treasury.tradingFeePct, treasury.autoCreationEnabled]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,333 +77,300 @@ export const ForgeTab: React.FC<ForgeTabProps> = ({
     onUpdateTreasurySettings(feeUSD, royaltyPct, autoCreation);
   };
 
-  const previewSymbol = symbol.trim().toUpperCase() || 'LO';
+  const walletMatchesAdmin = configuredAdmin
+    ? connectedAddress !== null &&
+      connectedAddress.toLowerCase() === configuredAdmin.toLowerCase()
+    : connectedAddress !== null;
+
+  const canAccessTreasury = isVerifiedAdmin && walletMatchesAdmin;
+
+  const previewSymbol = symbol.trim().toUpperCase() || 'TKN';
   const previewName = name.trim() || 'Custom Token';
 
   return (
     <div className="space-y-6">
-      
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-[#151b22] via-[#211519] to-[#151b22] rounded-2xl p-6 md:p-8 border border-red-900/40 shadow-2xl">
-        <div className="max-w-3xl space-y-2">
-          <span className="bg-red-500/20 text-red-400 text-xs px-2.5 py-1 rounded-full border border-red-500/30 uppercase tracking-wider font-semibold">
-            Token Factory & Protocol Revenue Engine
-          </span>
-          <h2 className="text-3xl font-bold text-white tracking-wide">Ecosystem Launchpad & Monetization Suite</h2>
-          <p className="text-slate-400 text-sm leading-relaxed">
-            Keep new coins continuously spawning in your ecosystem, collect automatic protocol minting fees, and earn a perpetual trading fee royalty on every swap made across all coins!
+      {/* Header Summary */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#242c38] pb-4">
+        <div>
+          <h1 className="text-xl font-semibold text-white">Token Forge</h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Launch community tokens on the exchange · {treasury.totalCoinsCreated} tokens created · Mint fee ${treasury.deploymentFeeUSD.toFixed(2)}
           </p>
+        </div>
+        <div className="text-xs font-mono tabular-nums text-slate-400">
+          Swap royalty {treasury.tradingFeePct}%
         </div>
       </div>
 
-      {/* Ecosystem Revenue & Treasury Dashboard */}
-      <div className="bg-[#151b22] rounded-2xl p-6 border border-[#30363d] space-y-6 shadow-2xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#30363d] pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 font-bold text-lg">
-              💰
+      {/* Wallet-Matched Admin Treasury Section */}
+      {!canAccessTreasury ? (
+        <div className="bg-[#11151c] border border-[#242c38] rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-2 max-w-2xl">
+            <div className="flex items-center gap-2 text-white text-sm font-semibold">
+              <Lock className="w-4 h-4 text-red-400" />
+              <span>Owner Treasury Protected</span>
             </div>
-            <div>
-              <h3 className="font-bold text-white text-lg">Ecosystem Treasury & Protocol Earnings</h3>
-              <p className="text-xs text-slate-400">Accumulated deployment minting fees & swap royalties</p>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Protocol revenue balances, fee configuration, and treasury claims require both a verified admin account and a matching connected wallet
+              {configuredAdmin ? ` (${shortenAddress(configuredAdmin)})` : ''}.
+            </p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs pt-1">
+              <span className={`inline-flex items-center gap-1.5 ${isVerifiedAdmin ? 'text-emerald-400' : 'text-slate-400'}`}>
+                {isVerifiedAdmin ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+                {isVerifiedAdmin
+                  ? 'Admin account verified'
+                  : authUser
+                  ? 'Signed-in account lacks admin access'
+                  : 'Sign in with admin Google account'}
+              </span>
+              <span className={`inline-flex items-center gap-1.5 ${walletMatchesAdmin ? 'text-emerald-400' : 'text-slate-400'}`}>
+                {walletMatchesAdmin ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+                {walletMatchesAdmin
+                  ? `Wallet matched (${shortenAddress(connectedAddress!)})`
+                  : configuredAdmin
+                  ? `Connect ${shortenAddress(configuredAdmin)}`
+                  : 'Connect admin wallet'}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            {!authUser && (
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="px-3.5 py-2 rounded-lg bg-[#161b24] hover:bg-[#1c2330] border border-[#242c38] text-xs font-medium text-white transition-colors inline-flex items-center gap-1.5"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Sign In</span>
+              </button>
+            )}
             <button
-              onClick={() => setShowRevenueGuide(!showRevenueGuide)}
-              className="px-3 py-2 bg-[#0b0e14] hover:bg-[#30363d] text-slate-300 rounded-xl text-xs font-semibold border border-[#30363d] transition flex items-center gap-1.5"
+              type="button"
+              onClick={onOpenWalletModal}
+              className="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-semibold text-white transition-colors inline-flex items-center gap-1.5"
             >
-              <HelpCircle className="w-4 h-4 text-amber-400" /> Revenue Guide
+              <Wallet className="w-3.5 h-3.5" />
+              <span>{connectedAddress ? 'Switch Wallet' : 'Connect Wallet'}</span>
             </button>
-
+          </div>
+        </div>
+      ) : (
+        <div className="bg-[#11151c] border border-emerald-600/30 rounded-xl p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#242c38] pb-4">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
+              <div>
+                <h2 className="text-sm font-semibold text-white">Owner Treasury & Protocol Revenue</h2>
+                <p className="text-xs text-slate-400">
+                  Verified admin {authUser?.email} · Wallet {shortenAddress(connectedAddress!)}
+                </p>
+              </div>
+            </div>
             <button
+              type="button"
               onClick={onClaimTreasuryRevenue}
               disabled={treasury.accumulatedFeesUSD <= 0 && treasury.accumulatedFeesIT <= 0}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-900/30 transition flex items-center gap-2"
+              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <ArrowDownToLine className="w-4 h-4" /> Claim Protocol Earnings to Wallet
+              <ArrowDownToLine className="w-3.5 h-3.5" />
+              <span>Claim Revenue</span>
             </button>
           </div>
-        </div>
 
-        {/* How You Make Money Breakdown Box */}
-        {showRevenueGuide && (
-          <div className="bg-[#0b0e14] border border-amber-500/30 rounded-xl p-4 text-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-amber-400 text-sm flex items-center gap-2">
-                <DollarSign className="w-4 h-4" /> How This Platform Generates Revenue For You
-              </span>
-              <button
-                onClick={() => setShowRevenueGuide(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                ✕
-              </button>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 font-mono tabular-nums">
+            <div className="bg-[#090b0f] border border-[#242c38] rounded-lg p-3.5">
+              <div className="text-[11px] font-sans text-slate-500">Accumulated USD</div>
+              <div className="text-xl font-semibold text-emerald-400 mt-1">
+                ${treasury.accumulatedFeesUSD.toFixed(2)}
+              </div>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-slate-300">
-              <div className="bg-[#151b22] p-3 rounded-lg border border-[#30363d]">
-                <div className="font-bold text-white mb-1 flex items-center gap-1">
-                  1. Token Deployment Mint Fee
-                </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Every user who deploys a new token pays a mandatory mint fee (${treasury.deploymentFeeUSD.toFixed(2)} USD).
-                </p>
+            <div className="bg-[#090b0f] border border-[#242c38] rounded-lg p-3.5">
+              <div className="text-[11px] font-sans text-slate-500">Accumulated IT</div>
+              <div className="text-xl font-semibold text-amber-400 mt-1">
+                {treasury.accumulatedFeesIT.toFixed(2)}
               </div>
-
-              <div className="bg-[#151b22] p-3 rounded-lg border border-[#30363d]">
-                <div className="font-bold text-white mb-1 flex items-center gap-1">
-                  2. Perpetual 0.5% Trading Royalty
-                </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  The platform takes a {treasury.tradingFeePct}% cut on EVERY buy & sell order across all coins.
-                </p>
-              </div>
-
-              <div className="bg-[#151b22] p-3 rounded-lg border border-[#30363d]">
-                <div className="font-bold text-white mb-1 flex items-center gap-1">
-                  3. Automated Spawner Bot
-                </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Auto-spawns hot new tokens every 35s to drive continuous trading volume and fee income.
-                </p>
+            </div>
+            <div className="bg-[#090b0f] border border-[#242c38] rounded-lg p-3.5">
+              <div className="text-[11px] font-sans text-slate-500">Total Launches</div>
+              <div className="text-xl font-semibold text-white mt-1">{treasury.totalCoinsCreated}</div>
+            </div>
+            <div className="bg-[#090b0f] border border-[#242c38] rounded-lg p-3.5">
+              <div className="text-[11px] font-sans text-slate-500">Auto-Spawner</div>
+              <div className="text-xl font-semibold text-white mt-1">
+                {treasury.autoCreationEnabled ? 'Enabled' : 'Paused'}
               </div>
             </div>
           </div>
-        )}
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs font-mono">
-          <div className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d]">
-            <div className="text-slate-400 text-[11px] uppercase font-semibold">Total Revenue (USD)</div>
-            <div className="text-2xl font-bold text-emerald-400 mt-1">
-              ${treasury.accumulatedFeesUSD.toFixed(2)}
-            </div>
-            <div className="text-[10px] text-slate-500 mt-1">Deployment fees + 0.5% swap cut</div>
-          </div>
-
-          <div className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d]">
-            <div className="text-slate-400 text-[11px] uppercase font-semibold">Royalties ($IT Tokens)</div>
-            <div className="text-2xl font-bold text-amber-400 mt-1">
-              {treasury.accumulatedFeesIT.toFixed(2)} IT
-            </div>
-            <div className="text-[10px] text-slate-500 mt-1">From token swaps in $IT pools</div>
-          </div>
-
-          <div className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d]">
-            <div className="text-slate-400 text-[11px] uppercase font-semibold">Ecosystem Coins Created</div>
-            <div className="text-2xl font-bold text-white mt-1">
-              {treasury.totalCoinsCreated} Coins
-            </div>
-            <div className="text-[10px] text-slate-500 mt-1">Generating active trading volume</div>
-          </div>
-
-          <div className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d]">
-            <div className="text-slate-400 text-[11px] uppercase font-semibold">Auto-Token Spawner Bot</div>
-            <div className={`text-lg font-bold mt-1 flex items-center gap-1.5 ${treasury.autoCreationEnabled ? 'text-emerald-400' : 'text-slate-400'}`}>
-              <Bot className="w-4 h-4" />
-              <span>{treasury.autoCreationEnabled ? 'Active (Auto-Generating)' : 'Paused'}</span>
-            </div>
-            <div className="text-[10px] text-slate-500 mt-1">Spawns new coins periodically</div>
-          </div>
-        </div>
-
-        {/* Monetization Settings Form */}
-        <form onSubmit={handleUpdateSettings} className="bg-[#0b0e14] p-4 rounded-xl border border-[#30363d] space-y-4">
-          <h4 className="font-semibold text-white text-xs uppercase tracking-wider text-slate-300">
-            Monetization & Ecosystem Settings
-          </h4>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <form onSubmit={handleUpdateSettings} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end pt-2">
             <div>
-              <label className="block text-slate-400 mb-1 font-medium">Minting Deployment Fee (USD)</label>
+              <label className="block text-xs text-slate-400 mb-1">Mint Fee (USD)</label>
               <input
                 type="number"
                 min={0}
+                step="0.5"
                 value={feeUSD}
-                onChange={(e) => setFeeUSD(parseFloat(e.target.value) || 0)}
-                className="w-full bg-[#151b22] border border-[#30363d] rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-red-600"
+                onChange={(e) => setFeeUSD(Math.max(0, parseFloat(e.target.value) || 0))}
+                className="w-full bg-[#090b0f] border border-[#242c38] rounded-lg px-3 py-2 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-red-500"
               />
             </div>
-
             <div>
-              <label className="block text-slate-400 mb-1 font-medium">Trading Royalty Cut (%)</label>
+              <label className="block text-xs text-slate-400 mb-1">Trading Royalty (%)</label>
               <input
                 type="number"
+                min={0}
+                max={5}
                 step="0.1"
-                min={0.1}
-                max={5.0}
                 value={royaltyPct}
-                onChange={(e) => setRoyaltyPct(parseFloat(e.target.value) || 0.1)}
-                className="w-full bg-[#151b22] border border-[#30363d] rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-red-600"
+                onChange={(e) => setRoyaltyPct(Math.min(5, Math.max(0, parseFloat(e.target.value) || 0)))}
+                className="w-full bg-[#090b0f] border border-[#242c38] rounded-lg px-3 py-2 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-red-500"
               />
             </div>
-
             <div>
-              <label className="block text-slate-400 mb-1 font-medium">Auto-Token Spawner Engine</label>
+              <label className="block text-xs text-slate-400 mb-1">Auto-Spawner</label>
               <button
                 type="button"
-                onClick={() => setAutoCreation(!autoCreation)}
-                className={`w-full py-2 px-3 rounded-lg font-bold text-xs transition flex items-center justify-center gap-1.5 border ${
+                onClick={() => setAutoCreation((v) => !v)}
+                className={`w-full py-2 px-3 rounded-lg border text-xs font-medium transition-colors ${
                   autoCreation
-                    ? 'bg-emerald-600/20 text-emerald-400 border-emerald-500/40'
-                    : 'bg-[#151b22] text-slate-400 border-[#30363d]'
+                    ? 'bg-emerald-600/15 border-emerald-600/40 text-emerald-400'
+                    : 'bg-[#090b0f] border-[#242c38] text-slate-400'
                 }`}
               >
-                <Bot className="w-3.5 h-3.5" />
-                <span>{autoCreation ? 'Enabled (Auto Spawning)' : 'Disabled'}</span>
+                {autoCreation ? 'Enabled' : 'Disabled'}
               </button>
             </div>
-          </div>
-
-          <div className="flex justify-end pt-1">
             <button
               type="submit"
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg text-xs transition shadow"
+              className="w-full py-2 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-semibold text-white transition-colors"
             >
-              Save Monetization Parameters
+              Save Settings
             </button>
-          </div>
-        </form>
-      </div>
-
-      {/* Main Token Deployer Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Form Container */}
-        <div className="lg:col-span-2 bg-[#151b22] rounded-2xl p-6 border border-[#30363d] space-y-5">
-          <h3 className="font-semibold text-white text-base border-b border-[#30363d] pb-3 flex items-center gap-2">
-            <Code className="w-5 h-5 text-red-500" /> Token Parameters & Minting Engine
-          </h3>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1.5 font-medium">Token Name</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Losers Club Token"
-                  className="w-full bg-[#0b0e14] border border-[#30363d] rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-red-600"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-400 mb-1.5 font-medium">Ticker Symbol (3-6 Chars)</label>
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={symbol}
-                  onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                  placeholder="LOSER"
-                  className="w-full bg-[#0b0e14] border border-[#30363d] rounded-xl px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-red-600 uppercase"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1.5 font-medium">Total Supply</label>
-                <input
-                  type="number"
-                  min={1000}
-                  value={supply}
-                  onChange={(e) => setSupply(parseFloat(e.target.value) || 1000)}
-                  className="w-full bg-[#0b0e14] border border-[#30363d] rounded-xl px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-red-600"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-400 mb-1.5 font-medium">Initial Price (USD)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min={0.0001}
-                  value={price}
-                  onChange={(e) => setPrice(parseFloat(e.target.value) || 0.01)}
-                  className="w-full bg-[#0b0e14] border border-[#30363d] rounded-xl px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-red-600"
-                  required
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs text-slate-400 mb-1.5 font-medium">Lore / Description</label>
-              <textarea
-                rows={3}
-                value={lore}
-                onChange={(e) => setLore(e.target.value)}
-                placeholder="Describe the backstory or utility of your coin..."
-                className="w-full bg-[#0b0e14] border border-[#30363d] rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-red-600"
-              />
-            </div>
-
-            <div className="pt-2">
-              <button
-                type="submit"
-                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-bold transition shadow-xl shadow-red-900/40 flex items-center justify-center gap-2 text-sm"
-              >
-                <Rocket className="w-4 h-4" /> Compile & Deploy Token (${treasury.deploymentFeeUSD.toFixed(2)} Fee Collected)
-              </button>
-            </div>
           </form>
         </div>
+      )}
 
-        {/* Live Token Preview */}
-        <div className="bg-[#151b22] rounded-2xl p-6 border border-[#30363d] flex flex-col justify-between">
-          <div>
-            <h3 className="font-semibold text-white text-sm border-b border-[#30363d] pb-3 mb-5 flex items-center gap-2">
-              <Eye className="w-4 h-4 text-slate-400" /> Token Live Preview
-            </h3>
+      {/* Token Deployer Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-8 bg-[#11151c] border border-[#242c38] rounded-xl p-6 space-y-4"
+        >
+          <h2 className="text-sm font-semibold text-white border-b border-[#242c38] pb-3">
+            Deploy New Token
+          </h2>
 
-            <div className="bg-[#0b0e14] rounded-2xl p-6 border border-[#30363d] text-center space-y-4">
-              <div className="w-16 h-16 mx-auto rounded-full bg-red-600/20 border-2 border-red-600 flex items-center justify-center text-red-500 shadow-lg font-creepster text-2xl">
-                {previewSymbol.slice(0, 2)}
-              </div>
-
-              <div>
-                <h4 className="font-bold text-lg text-white">{previewName}</h4>
-                <span className="text-xs font-mono bg-red-500/20 text-red-400 px-2.5 py-0.5 rounded border border-red-500/30">
-                  ${previewSymbol}
-                </span>
-              </div>
-
-              <div className="text-3xl font-mono font-bold text-emerald-400">
-                ${price.toFixed(price < 1 ? 4 : 2)}
-              </div>
-
-              <p className="text-xs text-slate-400 font-sans italic max-w-xs mx-auto line-clamp-3">
-                "{lore || 'No description provided.'}"
-              </p>
-
-              <div className="pt-2 border-t border-[#30363d] text-[11px] text-slate-400 font-mono space-y-1 text-left">
-                <div className="flex justify-between">
-                  <span>Initial Supply:</span>
-                  <span className="text-white">{supply.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Protocol Mint Fee:</span>
-                  <span className="text-emerald-400 font-bold">${treasury.deploymentFeeUSD.toFixed(2)} USD</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Perpetual Swap Royalty:</span>
-                  <span className="text-amber-400 font-bold">{treasury.tradingFeePct}% per trade</span>
-                </div>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs text-slate-400 mb-1.5">Token Name</label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={64}
+                required
+                className="w-full bg-[#090b0f] border border-[#242c38] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-red-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1.5">Ticker Symbol</label>
+              <input
+                type="text"
+                value={symbol}
+                onChange={(e) => setSymbol(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                maxLength={10}
+                required
+                className="w-full bg-[#090b0f] border border-[#242c38] rounded-lg px-3.5 py-2.5 text-sm font-mono uppercase text-white focus:outline-none focus:border-red-500"
+              />
             </div>
           </div>
 
-          <div className="mt-4 bg-red-600/10 border border-red-600/30 rounded-xl p-3 text-xs text-red-300 flex items-start gap-2">
-            <CheckCircle2 className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-            <span>Deployment fees & trading swap royalties flow continuously into your Treasury balance!</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs text-slate-400 mb-1.5">Total Supply</label>
+              <input
+                type="number"
+                min={1000}
+                value={supply}
+                onChange={(e) => setSupply(Math.max(1000, parseFloat(e.target.value) || 1000))}
+                required
+                className="w-full bg-[#090b0f] border border-[#242c38] rounded-lg px-3.5 py-2.5 text-sm font-mono tabular-nums text-white focus:outline-none focus:border-red-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1.5">Initial Price (USD)</label>
+              <input
+                type="number"
+                min={0.0001}
+                step="any"
+                value={price}
+                onChange={(e) => setPrice(Math.max(0.0001, parseFloat(e.target.value) || 0.01))}
+                required
+                className="w-full bg-[#090b0f] border border-[#242c38] rounded-lg px-3.5 py-2.5 text-sm font-mono tabular-nums text-white focus:outline-none focus:border-red-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs text-slate-400 mb-1.5">Description</label>
+            <textarea
+              rows={3}
+              maxLength={280}
+              value={lore}
+              onChange={(e) => setLore(e.target.value)}
+              className="w-full bg-[#090b0f] border border-[#242c38] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-red-500"
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="w-full py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2"
+          >
+            <Rocket className="w-4 h-4" />
+            <span>Deploy {previewSymbol} (${treasury.deploymentFeeUSD.toFixed(2)} Fee)</span>
+          </button>
+        </form>
+
+        {/* Token Preview */}
+        <div className="lg:col-span-4 bg-[#11151c] border border-[#242c38] rounded-xl p-6 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            <h2 className="text-sm font-semibold text-white border-b border-[#242c38] pb-3">
+              Listing Preview
+            </h2>
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-xl bg-red-600/15 border border-red-600/30 flex items-center justify-center text-red-400 font-mono font-semibold">
+                {previewSymbol.slice(0, 2)}
+              </div>
+              <div className="min-w-0">
+                <div className="text-base font-semibold text-white truncate">{previewName}</div>
+                <div className="text-xs font-mono text-slate-400">{previewSymbol} / USD</div>
+              </div>
+            </div>
+
+            <div className="text-3xl font-mono tabular-nums font-semibold text-white">
+              ${price.toFixed(price < 1 ? 4 : 2)}
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed line-clamp-3">
+              {lore || 'No description provided.'}
+            </p>
+          </div>
+
+          <div className="border-t border-[#242c38] pt-3 space-y-1.5 text-xs font-mono tabular-nums text-slate-400">
+            <div className="flex justify-between">
+              <span className="font-sans">Initial Supply</span>
+              <span className="text-white">{supply.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="font-sans">Founder Allocation (10%)</span>
+              <span className="text-emerald-400">{(supply * 0.1).toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="font-sans">Initial Market Cap</span>
+              <span className="text-white">${Math.round(supply * price).toLocaleString()}</span>
+            </div>
           </div>
         </div>
-
       </div>
     </div>
   );
